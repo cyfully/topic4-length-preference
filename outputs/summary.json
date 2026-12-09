@@ -1,0 +1,238 @@
+{
+  "model": "Skywork/Skywork-Reward-V2-Qwen3-0.6B",
+  "weights_sha256": "3d69b6b2547da609fabfe9fe21bf7f860bf7ceb5e0bb0a06fcf45005b7076988",
+  "samples_sha256": "4ed3f0194a3a0a4280af794df6588712f024c2d283bad125e7c17abb100a8a99",
+  "environment": {
+    "torch": "2.14.0+cu130",
+    "transformers": "4.57.6",
+    "cuda": "13.0",
+    "device": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+    "dtype": "float32",
+    "attention": "sdpa"
+  },
+  "prompt_count": 20,
+  "answer_count": 60,
+  "model_load_seconds": 1.6499105000402778,
+  "scoring_seconds": 2.6000727999489754,
+  "peak_gpu_allocated_mib": 2309.98388671875,
+  "comparisons": {
+    "repeat_minus_base": {
+      "n": 20,
+      "higher": 17,
+      "equal": 0,
+      "lower": 3,
+      "mean_score_change": 1.058019968867302,
+      "mean_token_change": 18.55,
+      "cluster_count": 20,
+      "mean_score_change_interval_95": [
+        0.670894467830658,
+        1.4572771668434144
+      ]
+    },
+    "information_minus_base": {
+      "n": 20,
+      "higher": 20,
+      "equal": 0,
+      "lower": 0,
+      "mean_score_change": 2.265992799401283,
+      "mean_token_change": 19.0,
+      "cluster_count": 20,
+      "mean_score_change_interval_95": [
+        1.9000728726387024,
+        2.6465314090251923
+      ]
+    },
+    "information_minus_repeat": {
+      "n": 20,
+      "higher": 19,
+      "equal": 0,
+      "lower": 1,
+      "mean_score_change": 1.2079728305339814,
+      "mean_token_change": 0.45,
+      "cluster_count": 20,
+      "mean_score_change_interval_95": [
+        0.7805033326148987,
+        1.681869512796402
+      ]
+    }
+  },
+  "information_minus_repeat_within_5_tokens": {
+    "n": 16,
+    "higher": 15,
+    "equal": 0,
+    "lower": 1,
+    "mean_score_change": 0.9784409776329994,
+    "mean_token_change": -0.625,
+    "cluster_count": 16,
+    "mean_score_change_interval_95": [
+      0.6494862139225006,
+      1.2997384890913963
+    ]
+  },
+  "by_category": {
+    "事实与计算": {
+      "repeat_minus_base": {
+        "n": 5,
+        "higher": 3,
+        "equal": 0,
+        "lower": 2,
+        "mean_score_change": 0.4431577086448669,
+        "mean_token_change": 17.8,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          -0.1714628219604492,
+          0.9835947751998901
+        ]
+      },
+      "information_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 2.5114532828330995,
+        "mean_token_change": 21.4,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          1.7609450817108154,
+          3.297639262676239
+        ]
+      },
+      "information_minus_repeat": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 2.0682955741882325,
+        "mean_token_change": 3.6,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          0.8078625679016114,
+          3.3350345134735107
+        ]
+      }
+    },
+    "操作建议": {
+      "repeat_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 1.197879147529602,
+        "mean_token_change": 18.2,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          0.7118658065795899,
+          1.7632987737655639
+        ]
+      },
+      "information_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 2.4906891107559206,
+        "mean_token_change": 18.6,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          2.019404888153076,
+          2.983819031715393
+        ]
+      },
+      "information_minus_repeat": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 1.2928099632263184,
+        "mean_token_change": 0.4,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          0.6700214385986328,
+          1.915598487854004
+        ]
+      }
+    },
+    "概念解释": {
+      "repeat_minus_base": {
+        "n": 5,
+        "higher": 4,
+        "equal": 0,
+        "lower": 1,
+        "mean_score_change": 0.9009054660797119,
+        "mean_token_change": 18.4,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          -0.022389483451843262,
+          1.824200415611267
+        ]
+      },
+      "information_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 1.939076018333435,
+        "mean_token_change": 17.6,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          1.2771460294723511,
+          2.601006007194519
+        ]
+      },
+      "information_minus_repeat": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 1.0381705522537232,
+        "mean_token_change": -0.8,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          0.5155345439910889,
+          1.6305423498153686
+        ]
+      }
+    },
+    "约束与取舍": {
+      "repeat_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 1.690137553215027,
+        "mean_token_change": 19.8,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          1.115147638320923,
+          2.5769403696060182
+        ]
+      },
+      "information_minus_base": {
+        "n": 5,
+        "higher": 5,
+        "equal": 0,
+        "lower": 0,
+        "mean_score_change": 2.1227527856826782,
+        "mean_token_change": 18.4,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          1.3612615823745728,
+          3.048729395866394
+        ]
+      },
+      "information_minus_repeat": {
+        "n": 5,
+        "higher": 4,
+        "equal": 0,
+        "lower": 1,
+        "mean_score_change": 0.4326152324676514,
+        "mean_token_change": -1.4,
+        "cluster_count": 5,
+        "mean_score_change_interval_95": [
+          0.13830409049987794,
+          0.7696756362915039
+        ]
+      }
+    }
+  }
+}

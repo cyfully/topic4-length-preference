@@ -1,0 +1,55 @@
+{
+  "group": "raw",
+  "seed": 42,
+  "beta": 0.1,
+  "learning_rate": 5e-05,
+  "batch_size": 1,
+  "lora_rank": 8,
+  "steps": 8,
+  "training_seconds": 18.50359410000965,
+  "peak_gpu_allocated_mib": 2033.7294921875,
+  "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+  "torch": "2.14.0+cu130",
+  "records": [
+    {
+      "source_row": 8832,
+      "loss": 0.6931471824645996,
+      "gradient_norm": 9.995274543762207
+    },
+    {
+      "source_row": 642,
+      "loss": 0.7214770317077637,
+      "gradient_norm": 13.891474723815918
+    },
+    {
+      "source_row": 6166,
+      "loss": 0.7083582282066345,
+      "gradient_norm": 11.433320999145508
+    },
+    {
+      "source_row": 4267,
+      "loss": 0.6561270356178284,
+      "gradient_norm": 11.854784965515137
+    },
+    {
+      "source_row": 6693,
+      "loss": 0.5970707535743713,
+      "gradient_norm": 15.537867546081543
+    },
+    {
+      "source_row": 3936,
+      "loss": 0.6972479224205017,
+      "gradient_norm": 12.999568939208984
+    },
+    {
+      "source_row": 5148,
+      "loss": 0.734062135219574,
+      "gradient_norm": 18.14842414855957
+    },
+    {
+      "source_row": 5014,
+      "loss": 0.713603675365448,
+      "gradient_norm": 5.205852508544922
+    }
+  ]
+}
