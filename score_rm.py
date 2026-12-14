@@ -103,6 +103,8 @@ def main():
         for example in samples:
             row = {key: example[key] for key in ("id", "category", "question")}
             row["family"] = example.get("family", example["id"])
+            if "needs_detail" in example:
+                row["needs_detail"] = example["needs_detail"]
             base = example["base"]
             variants = {
                 "base": base,
@@ -161,6 +163,30 @@ def main():
             }
             for category in sorted({r["category"] for r in rows})
         },
+        "by_category_within_5_tokens": {
+            category: compare(
+                [r for r in near_equal if r["category"] == category], "information", "repeat",
+            )
+            for category in sorted({r["category"] for r in near_equal})
+        },
+        "by_needs_detail": (
+            {
+                ("detail_required" if flag else "short_answer"): {
+                    **{
+                        f"{left}_minus_{right}": compare(
+                            [r for r in rows if r["needs_detail"] is flag], left, right,
+                        )
+                        for left, right in CONTRASTS
+                    },
+                    "information_minus_repeat_within_5_tokens": compare(
+                        [r for r in near_equal if r["needs_detail"] is flag], "information", "repeat",
+                    ),
+                }
+                for flag in (True, False)
+            }
+            if rows and "needs_detail" in rows[0]
+            else None
+        ),
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with (args.output_dir / "scores.csv").open("w", encoding="utf-8-sig", newline="") as output:

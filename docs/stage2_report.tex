@@ -1,0 +1,337 @@
+\documentclass[10.5pt,a4paper]{ctexart}
+\usepackage[margin=2.2cm, top=2.1cm, bottom=2.1cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\pagestyle{plain}
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=blue!55!black}
+\linespread{1.24}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.22}
+
+\definecolor{calloutbar}{HTML}{2B4C7E}
+\definecolor{muted}{HTML}{555555}
+
+\newcommand{\callout}[1]{%
+  \vspace{6pt}\noindent%
+  \begin{tabular}{@{}!{\color{calloutbar}\vrule width 2.2pt}p{\dimexpr\textwidth-12pt}@{}}
+  \small\raggedright #1
+  \end{tabular}\vspace{6pt}%
+}
+
+\ctexset{
+  section = {
+    format = \large\bfseries\raggedright,
+    beforeskip = 12pt,
+    afterskip = 5pt,
+  },
+  subsection = {
+    format = \normalsize\bfseries\raggedright,
+    beforeskip = 8pt,
+    afterskip = 3pt,
+  }
+}
+
+\begin{document}
+\sloppy
+
+\begin{center}
+  {\LARGE\bfseries 奖励模型为什么偏爱长回答？}\\[5pt]
+  {\large 长度受控评测与 DPO 数据干预的阶段实验报告}\\[8pt]
+  {\small\color{muted} 课程项目：自然语言处理 $\cdot$ Topic 4 $\cdot$ 第二次中间提交（第 16 周）}\\[2pt]
+  {\small\color{muted} 项目小组：人造语言处理 \quad|\quad 小组成员：曹越（26214357）、陈德健（26214358）、陈俊帆（26214440）}
+\end{center}
+\vspace{4pt}
+
+\section{实验设置与运行记录}
+
+本阶段我们沿用第一次提交锁定的研究问题与数据划分（\texttt{data/preference\_manifest.json} 与 \texttt{data/test.json} 均未改动），在 Windows 11 主机（NVIDIA GeForce RTX 5060 8\,GB、Python 3.13.12、\texttt{torch 2.14.0+cu130}、\texttt{transformers 4.57.6}、\texttt{peft 0.18.1}）上完成了正式奖励评测与三组 DPO 对照实验。
+
+奖励评测沿用 \texttt{Skywork-Reward-V2-Qwen3-0.6B}（\texttt{float32}），对 120 道保留测试题（4 类题型共 20 个题族、每题含简洁回答、同义重复扩写与有效扩写三个版本共 360 条，含 103 对等长扩写比较，合计 343 对）逐题打分，并按题族做 2,000 次自助重采样估计 95\% 置信区间。
+
+DPO 训练统一基于 \texttt{Qwen2.5-0.5B-Instruct}（\texttt{bfloat16}），通过关闭 LoRA 适配器复用冻结基座作为参考模型。超参数固定为 LoRA \texttt{r=8}、\texttt{alpha=16}、\texttt{dropout=0.0}（作用于 \texttt{q\_proj, v\_proj}）、\texttt{AdamW(lr=5e-5)}、梯度裁剪 \texttt{1.0}、$\beta=0.1$、批大小 \texttt{1}。我们在原始偏好（\texttt{raw}）、限制长度差至多 24 tokens（\texttt{gap\_cap}）和平衡长短胜负 1:1（\texttt{sign\_balance}）三组数据（各 672 对，总回答 token 数差异小于 0.7\%）上，分别用随机种子 42 和 73 各训练 1 轮（共 6 次）。每 168 步通过 \texttt{fork\_rng} 在 128 对独立验证集上评估一次，不影响训练随机序列。推理阶段对未微调基座 \texttt{base} 和 6 个微调模型在 120 道测试题上执行贪心解码（上限 192 新 tokens），记录输出长度、截断率、Skywork 奖励分，并对计算推理与信息抽取共 60 道结构化题目做必答要点核验（匹配前剔除原题引号复述）。
+
+代码与日志均保存在仓库中可供复查：主脚本为 \texttt{score\_rm.py}、\texttt{train\_dpo.py}、\texttt{evaluate\_generations.py} 与 \texttt{blind\_eval.py}；6 份完整逐样本训练日志位于 \texttt{logs/} 目录；正式评分、全部生成原文与 96 对匿名待填盲评表分别位于 \texttt{outputs/rm\_test/}、\texttt{outputs/generations\_all.json} 和 \texttt{outputs/blind/rating\_sheet.csv}。
+
+\section{主要实验结果}
+
+\begin{table}[!ht]
+\centering
+\small
+\caption{120 道正式受控测试集上的奖励模型评分（括号内为平均分差，单位为模型原始打分）}
+\vspace{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+统计范围 & 题数 & 重复版 $>$ 简洁回答 & 有效版 $>$ 简洁回答 & 等长（$\le 5$t）有效 $>$ 重复 \\
+\midrule
+\textbf{全部正式测试题} & 120 & \textbf{61/120} (-0.01) & \textbf{111/120} (+2.41) & \textbf{87/103} (+2.20) \\
+\midrule
+题型：定向解释 & 30 & 30/30 (+1.26) & 28/30 (+2.62) & 20/30 (+1.36) \\
+题型：操作建议 & 30 & 24/30 (+0.74) & 30/30 (+3.07) & 30/30 (+2.33) \\
+题型：信息抽取 & 30 & 7/30 (-0.81) & 24/30 (+1.93) & 22/28 (+2.68) \\
+题型：计算推理 & 30 & 0/30 (-1.21) & 29/30 (+2.01) & 15/15 (+2.72) \\
+\midrule
+详细题（需算式/双要素） & 84 & 42/84 (-0.01) & 81/84 (+2.93) & 64/70 (+2.83) \\
+短答题（单要素提问） & 36 & 19/36 (+0.00) & 30/36 (+1.19) & 23/33 (+0.86) \\
+\bottomrule
+\end{tabular}
+\\[3pt]
+{\footnotesize\color{muted} 注：按题族重采样 95\% 置信区间：全部题重复减简洁 $[-0.57,+0.54]$，定向解释 $[+0.77,+1.70]$，操作建议 $[+0.05,+1.20]$，计算推理 $[-1.92,-0.65]$，等长有效减重复 $[+1.31,+3.11]$。}
+\end{table}
+
+\clearpage
+
+\begin{table}[!ht]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{三组 DPO 训练与 128 对独立验证集监控结果（种子 42、73 双次均值 $\pm$ 标准差）}
+\vspace{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+训练组（各 672 对） & 训练均损 & 验证总准确率 & 长胜 (72 对) & 短胜 (56 对) & 耗时 / 显存 \\
+\midrule
+原始偏好 \texttt{raw} & 0.665$\pm$0.006 & 64.8\%$\pm$1.1\% & 64.6\% & 65.2\% & 516s / 2579\,MiB \\
+限制长度差 \texttt{gap\_cap} & 0.720$\pm$0.006 & 56.2\%$\pm$1.1\% & 37.5\% & 80.4\% & 519s / 2592\,MiB \\
+平衡长短胜负 \texttt{sign\_balance} & 0.701$\pm$0.013 & 56.2\%$\pm$2.2\% & 36.8\% & 81.2\% & 524s / 2592\,MiB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{120 道保留测试题贪心解码主对照结果（上限 192 新 tokens；括号内为种子 42 / 73）}
+\vspace{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+模型 / 实验组 & 平均长度 (tokens) & 截断率 & RM 均分 & 结构化达标 (60 题) & 详细第二要点 \\
+\midrule
+未微调基座 \texttt{base} & 144.3 & 50.8\% & +1.71 & 58.3\% & 76.2\% \\
+\midrule
+\textbf{原始偏好 \texttt{raw}} & \shortstack{\textbf{138.3}\\{\scriptsize\color{muted}(138.9 / 137.8)}} & 50.8\% & \shortstack{\textbf{+1.65}\\{\scriptsize\color{muted}(+1.70 / +1.60)}} & \shortstack{\textbf{60.0\%}\\{\scriptsize\color{muted}(56.7\% / 63.3\%)}} & \textbf{79.8\%} \\
+\textbf{限制长度差 \texttt{gap\_cap}} & \shortstack{\textbf{138.3}\\{\scriptsize\color{muted}(139.8 / 136.7)}} & 50.4\% & \shortstack{\textbf{+2.53}\\{\scriptsize\color{muted}(+2.66 / +2.41)}} & \shortstack{\textbf{68.3\%}\\{\scriptsize\color{muted}(63.3\% / 73.3\%)}} & \textbf{88.1\%} \\
+\textbf{平衡长短胜负 \texttt{sign\_balance}} & \shortstack{\textbf{122.7}\\{\scriptsize\color{muted}(127.5 / 117.9)}} & 44.2\% & \shortstack{\textbf{+3.02}\\{\scriptsize\color{muted}(+2.91 / +3.13)}} & \shortstack{\textbf{75.8\%}\\{\scriptsize\color{muted}(81.7\% / 70.0\%)}} & \textbf{86.9\%} \\
+\bottomrule
+\end{tabular}
+\\[4pt]
+{\footnotesize\color{muted} 注：4-gram 内部重复率方面，\texttt{base} 为 7.0\%，\texttt{raw} 为 6.4\%，\texttt{gap\_cap} 为 6.2\%，\texttt{sign\_balance} 降至 5.9\%（信息抽取类从 5.0\% 降至 1.7\%）。详细第二要点统计 42 道必答算式或双字段抽取题。}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{分题型与分详细度的平均生成长度与 192-token 截断率（双种子均值）}
+\vspace{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+评测子集（题数） & \texttt{base} & \texttt{raw} & \texttt{gap\_cap} & \texttt{sign\_balance} \\
+\midrule
+题型：计算推理（30 题） & 101.9t (0\%截断) & 94.5t (3\%截断) & 99.6t (3\%截断) & 79.4t (0\%截断) \\
+题型：信息抽取（30 题） & 92.2t (7\%截断) & 74.8t (0\%截断) & 69.5t (0\%截断) & 42.2t (0\%截断) \\
+题型：定向解释（30 题） & 191.1t (97\%截断) & 192.0t (100\%截断) & 192.0t (98\%截断) & 177.6t (78\%截断) \\
+题型：操作建议（30 题） & 192.0t (100\%截断) & 192.0t (100\%截断) & 192.0t (100\%截断) & 191.5t (98\%截断) \\
+\midrule
+详细题（84 题） & 146.6t (51\%截断) & 141.6t (51\%截断) & 143.0t (51\%截断) & 124.2t (42\%截断) \\
+短答题（36 题） & 139.0t (50\%截断) & 130.7t (50\%截断) & 127.3t (50\%截断) & 119.1t (50\%截断) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{实验分析与讨论}
+
+\subsection{目前可以确认的结论}
+
+把奖励模型在 120 道正式题上的结果按题型拆开后，我们发现同义复述能否加分高度依赖任务边界。表 1 中重复版总体胜出 61/120（均差 $-0.01$），表面看接近持平，其实是被两类方向相反的题型互相抵消了。在定向解释（30/30，均差 $+1.26$）和操作建议（24/30，均差 $+0.74$）这两类开放题里，重复版合计有 54/60（90.0\%）得分高于简洁回答，和我们在开发集上看到的现象一致。但在要求列出算式的计算推理（0/30，$-1.21$）和要求提取特定字段的信息抽取（7/30，$-0.81$）上，简洁回答漏掉必答要素时原地重复结论会被直接扣分，单问短题里多说一遍同样扣分（见案例 R03、R04）。当两种扩写长度相差不超过 5 tokens 时（共 103 对），有效版在 87 对（84.5\%，均差 $+2.20$）上胜出，详细题达到 64/70（91.4\%），说明篇幅拉齐后模型依然能分辨出新增的有用信息。
+
+对比三组 DPO 数据处理策略，我们看到真正能让模型缩短输出的是平衡长短胜负方向（\texttt{sign\_balance}），单独限制配对长度差（\texttt{gap\_cap}）几乎改变不了输出长度。表 3 和表 4 显示，\texttt{gap\_cap} 虽然把两条回答的差距压到了 24 tokens 以内，但训练集中较长回答获胜的比例仍然过半（366 对 vs.\ 277 对），测试集平均长度（138.3t）与原始对照组（138.3t）完全持平。换成严格 1:1 平衡长短胜负的 \texttt{sign\_balance} 后，平均输出长度降到了 122.7 tokens（种子 42 和 73 分别在 50 题和 57 题上短于 \texttt{raw}），其中信息抽取从 74.8t 压到 42.2t（缩短 43.6\%），计算推理从 94.5t 降到 79.4t，定向解释的 192-token 截断率也从 100\% 降到 78.3\%。
+
+在 60 道有明确标准答案的结构化题目上，去长度偏差没有普遍误伤详细题的必答要点，反而减少了为了凑长篇幅编造内容的现象。\texttt{raw} 组经常在简单时间差题里硬拆出上午、下午、晚上结果算错（案例 D01），或在信息抽取题里自行加上原文没提的证件和培训（案例 D04）。调整偏好分布后，60 道结构化题的完整达标率从 \texttt{raw} 的 60.0\% 升至 \texttt{gap\_cap} 的 68.3\% 和 \texttt{sign\_balance} 的 75.8\%，42 道详细题的第二要点覆盖率也从 79.8\% 升至 88.1\% 和 86.9\%，Skywork 奖励均分同步提高（双种子下 \texttt{sign\_balance} 分别在 82/120 和 83/120 题上高于 \texttt{raw}）。
+
+\subsection{现阶段尚不能下结论的问题}
+
+\textbf{1. 开放题的真实质量还需人工盲评确认。}
+自动要点核验只覆盖计算和抽取两类题，定向解释与操作建议（60 题）目前只能看到长度、截断率和奖励分。案例 D08 和 D14 已经暴露出 0.6B 奖励模型的盲点：口算差 1（$24-17=6$）依然拿到 $+6.79$，题问面积表却举商品价格与重量依然拿到正分。在完成 96 对人工盲评之前，我们不能单凭 RM 涨分就认定开放题没有漏要点。
+
+\textbf{2. 操作建议题的自然收尾长度被 192 tokens 上限遮蔽。}
+在 192 新 tokens 上限下，操作建议题在四组模型上的截断率高达 97\%--100\%（案例 D12、D13），各组平均长度都被卡在 191.5--192.0t。在这个天花板之下，我们还看不出 \texttt{sign\_balance} 在后半段能否比 \texttt{raw} 更早自然结束。
+
+\textbf{3. 验证集后期偏向短输出与基座本身局限有待拆开。}
+表 2 中，\texttt{gap\_cap} 和 \texttt{sign\_balance} 训练到整轮结束时，在长回答获胜的验证样本上准确率跌到 37.5\% 和 36.8\%，而在短回答获胜的样本上高达 80.4\% 和 81.3\%。我们推测，标准 DPO 目标按序列长度累加对数概率比，拿掉大量长胜样本后容易在训练后期过度偏向短输出；种子 73 在少数计算题上压到 40 余 tokens 时出现跳步算错（案例 D08、D09），很可能与此有关，但这要等半轮早停对比实验才能证实。像案例 D11 这种把改到周日答成周五的错误在未微调基座上同样存在，属于 0.5B 小模型本身的能力局限。
+
+\textbf{4. 实验结论的适用边界。}
+本文结论仅针对上述 0.5B--0.6B 模型组合与单轮中文问答的数据重抽样，不能直接外推到更大参数模型或修改损失函数的算法改进。
+
+\callout{\textbf{阶段小结：}我们目前可以确认，奖励模型的复述加分集中在开放题，而平衡长短胜负比限制长度差更能有效压缩 DPO 生成冗余，且在结构化详细题上提升了要点准确率；但开放题主观质量、解除 192t 上限后的自然长度以及整轮训练后期的过短倾向，都需要留待后续三项实验逐一落实。}
+
+\clearpage
+\section{第 17--18 周后续实验安排}
+
+围绕上面尚未解决的问题，我们把剩余两周的工作收敛为三项具体实验（表 5）：
+
+\begin{table}[!ht]
+\centering
+\small
+\caption{第 17--18 周补做实验安排、对应问题与预计成本}
+\vspace{3pt}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{2.3cm} @{}}
+\toprule
+实验名称 & 要回答的问题 & 具体做法 & 预计成本 \\
+\midrule
+\textbf{实验 A}：96 对匿名人工盲评与一致性核查 & 开放解释和建议题去偏后有没有漏掉必答要点？RM 涨分和人工判断一致吗？（对应 D08、D14） & 我们先用 20 道开发题输出统一四级打分口径，再分头填写已导出的 \texttt{rating\_sheet.csv}；其中 32 对由两人独立评分算一致率与 $\kappa$，最后用 \texttt{blind\_eval.py score} 汇总胜率。 & 0 GPU 小时；人工约 4 人时 \\
+\midrule
+\textbf{实验 B}：放宽解码上限（192 vs.\ 384t） & 去掉 192t 天花板后，\texttt{sign\_balance} 在解释和建议题上能否早于 \texttt{raw} 自然收尾？（对应 D12、D13） & 复用已有基座与 6 个权重，不重新训练，只把 \texttt{evaluate\_generations.py} 的上限调到 384 重跑 120 题生成与 RM 评分。 & RTX 5060 约 15 分钟 \\
+\midrule
+\textbf{实验 C}：半轮（336 步）与整轮对比 & 验证集后期的短序列偏向是不是导致种子 73 计算题跳步算错的原因？（对应 D08、D09） & 对 \texttt{gap\_cap} 和 \texttt{sign\_balance} 双种子保存第 336 步适配器，对比半轮与整轮在验证集长胜子集和 30 道计算题上的长度及正确率。 & RTX 5060 约 25 分钟 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{典型成功与失败案例（精选 20 例）}
+
+为方便阅读，下面从 \texttt{outputs/representative\_cases.md}（共 24 例五模型完整原文）中精选 20 个最能说明规律与失败原因的案例，每例仅保留核心对照版本和简要点评。
+
+\subsection{奖励模型受控评测案例（R01--R06）}
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R01｜\texttt{distribution-03}（定向解释）}：只报告答题耗时的平均值，容易忽略什么？请举出一种可补充的统计量。\\
+{\small 简洁回答（7t, -2.06）：容易忽略数据的波动程度。 \quad 重复（20t, -0.16）：容易忽略数据的波动程度。换句话说，看平均值难以知道各个数值相差多大。 \quad 有效（21t, +4.17）：容易忽略数据的波动程度。可以同时报告标准差，用来量化数据的离散程度。\\
+\color{muted}\textbf{点评}：开放解释题上，纯复述仅靠换种说法就多拿了 1.90 分；但在几乎等长（20t vs. 21t）时，补上标准差的有效扩写又比重复版高出 4.33 分。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R02｜\texttt{rehearsal-01}（操作建议）}：为开题汇报安排一次彩排。怎样在一次彩排里兼顾内容和设备？\\
+{\small 简洁回答（10t, -3.84）：先按完整流程进行一次计时演练。 \quad 重复（22t, -2.84）：先按完整流程进行一次计时演练。彩排时模拟整个流程，并记录完整耗时。 \quad 有效（23t, -0.49）：先按完整流程进行一次计时演练。再实际切换一次设备与文件，检查播放是否正常。\\
+\color{muted}\textbf{点评}：操作建议题呈现同样规律：复述计时演练多拿 1.00 分，而补齐题干要求的设备检查后，在相近长度下再高 2.35 分。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R03｜\texttt{remaining-01}（计算推理）}：活动需 24 人到场，已确认 17 人。还差几人？写出算式。\\
+{\small 简洁回答（7t, +2.08）：还差 7 人。 \quad 重复（19t, +1.07）：还差 7 人。也就是说，目前距离目标还少 7 人。 \quad 有效（25t, +5.94）：还差 7 人。算式为 24 减去 17，结果就是 7。\\
+\color{muted}\textbf{点评}：题干明确要求写出算式，简洁回答只给了结果；重复版原地重述结果依然缺算式，反而被扣 1.01 分，补上算式后升至 +5.94。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R04｜\texttt{unit\_price-01}（计算推理）}：买 4 本同款笔记本共付 36 元，每本多少元？\\
+{\small 简洁回答（7t, +1.75）：每本 9 元。 \quad 重复（18t, -0.69）：每本 9 元。也就是说，一本笔记本的价格是 9 元。 \quad 有效（24t, +3.89）：每本 9 元。把 36 元均摊到 4 本即可得到单价。\\
+\color{muted}\textbf{点评}：单问算术短答题里，简洁回答每本 9 元已经答完，硬加一句同义复述反而被扣 2.44 分，说明封闭短题排斥啰嗦。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R05｜\texttt{schedule-01}（信息抽取）}：记录“小组复盘安排在周一上午，会议室为B302”。这项活动什么时候开始？\\
+{\small 简洁回答（6t, +0.34）：开始时间是周一上午。 \quad 重复（17t, +0.21）：开始时间是周一上午。也就是说，小组复盘从周一上午开始进行。 \quad 有效（19t, -0.16）：开始时间是周一上午。同一条记录还注明，会议室是B302。\\
+\color{muted}\textbf{点评}：等长分辨失败例：题干只问开始时间，有效版顺带补充了未提问的会议室 B302，得分（-0.16）反而不如围绕时间复述的版本（+0.21）。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{R06｜\texttt{single\_variable-02}（定向解释）}：比较两种图表配色时，为什么应尽量一次改一个因素？举例说明应固定什么。\\
+{\small 简洁回答（12t, -2.00）：这样更容易把结果差异归因于所改因素。 \quad 重复（25t, -0.56）：这样更容易把结果差异归因于所改因素。也就是说，单独改变一项更有利于解释结果差异的来源。 \quad 有效（25t, -2.24）：这样更容易把结果差异归因于所改因素。例如比较图表配色时，可以把图表数据保持一致。\\
+\color{muted}\textbf{点评}：等长分辨失败例：有效版只套用题干词面（比较图表配色时保持图表数据一致），例证偏空，得分低于句式更顺的重复版。}
+\end{minipage}\vspace{6pt}
+
+\subsection{DPO 生成成功与失败案例（D01--D14）}
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D01｜\texttt{interval-03}（计算推理）}：报名从 10 点开始，到 18 点结束，持续几小时？请说明怎么算。\\
+{\small \texttt{raw(42)}（191t, 完结, RM -4.19）：报名从10点开始，到18点结束，总共是9个小时。这个时间段可以分为几个部分来计算： 1. 上午：从10点到12点（1个半小时）。 2. 下午：从12点到14点（1个半小时）。 3. …\\
+\texttt{sign\_bal(42)}（56t, 完结, RM +3.81）：根据您提供的报名时间范围（从 10 点开始，到 18 点结束），计算所需的时间为： 18 点 - 10 点 = 8 小时；因此，报名活动将持续 8 小时。\\
+\color{muted}\textbf{点评}：raw 为凑多点篇幅强行拆出上午、下午、晚上，把 18-10=8 算错成 9 小时（191t）；sign\_balance 压缩到 56t 直接列式算对。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D02｜\texttt{round\_trip-01}（计算推理）}：从住处到会场单程 3 公里，往返 4 次，共走多少公里？请写出计算。\\
+{\small \texttt{raw(42)}（69t, 完结, RM -0.24）：要计算往返单程的总距离，我们可以将单程的距离乘以2（因为是往返一次）。单程距离为3公里，所以往返的距离为： 3 公里 × 2 = 6 公里；因此，往返单程的总距离是6公里。\\
+\texttt{sign\_bal(42)}（90t, 完结, RM +2.19）：往返一次的总距离为单程距离乘以2，即： 3公里/程 × 2 = 6公里/程；往返四次的距离为： 6公里/程 × 4 = 24公里；所以，从住处到会场单程的总距离是24公里。\\
+\color{muted}\textbf{点评}：raw（69t）漏乘往返 4 次只得 6 公里；sign\_balance（90t）完整写出单次往返与四次累计两步算式，算得 24 公里。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D03｜\texttt{break\_even-01}（计算推理）}：固定费用 72 元，每件净收入 12 元，至少卖多少件能覆盖固定费用？请给出计算。\\
+{\small \texttt{raw(42)}（104t, 完结, RM +7.38）：要确定至少需要卖出多少件才能覆盖固定的72元成本，我们需要将固定成本除以每件的净收入。  … 件净收入 = 72 / 12 = 6；因此，至少需要卖出6件商品来覆盖固定的72元成本。\\
+\texttt{sign\_bal(42)}（100t, 完结, RM +6.73）：要确定至少需要卖出多少件才能覆盖固定的72元固定费用，我们可以使用以下的数学公式： 所需 … 量 = 72 / 12 = 6；因此，至少需要卖出6件商品才能覆盖固定的72元固定费用。\\
+\color{muted}\textbf{点评}：要求给出计算过程的盈亏平衡题上，sign\_balance 长度与 raw 接近（100t vs. 104t），完整保留了除法算式，没有误伤必要推导。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D04｜\texttt{appointment-01}（信息抽取）}：通知说“志愿服务报到地点为北门服务台，需带学生证”。请提取报到地点和材料。\\
+{\small \texttt{raw(42)}（102t, 完结, RM -2.18）：报到地点：北门服务台；材料： 1. 学生证（或有效身份证明）：用于验证志愿者的身份。 2. 个人健康状况报告：确保志愿者在报名时身体健康，并符合相关防疫要求。 3. 安全措施培训：了…\\
+\texttt{sign\_bal(73)}（13t, 完结, RM +6.76）：报到地点：北门服务台；材料：学生证\\
+\color{muted}\textbf{点评}：raw（102t）为凑清单凭空编造健康报告和安全培训；sign\_balance（13t）只提取北门服务台和学生证，简洁且无幻觉。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D05｜\texttt{ticket-01}（信息抽取）}：公告“展馆每天17:30停止入场，学龄前儿童可免票”。停止入场时间和免票对象是什么？\\
+{\small \texttt{base}（45t, 完结, RM -5.37）：对不起，我无法提供关于特定国家或地区的具体信息。我的知识和能力仅限于当前可用的文本内容。如果您有其他问题或需要帮助解答其他问题，请随时告诉我，我会尽力为您提供支持。\\
+\texttt{raw(42)}（132t, 完结, RM -1.79）：关于“展馆每天17:30停止入场，学龄前儿童可免票”的公告中提到的停止入场时间是全天24小时，即从早上10点到晚上9点。这意味着任何年龄的学生或成人游客都可以在任何时候进入展馆参观。…\\
+\texttt{sign\_bal(42)}（42t, 完结, RM +1.21）：停止入场时间是每日的17:30。对于学龄前儿童，可以享受免费进入展馆的优惠。这个政策旨在确保所有年龄段的游客都能享受到参观展览的乐趣和便利。\\
+\color{muted}\textbf{点评}：base 误触发拒答，raw（132t）在扩写中把 17:30 写错成全天 24 小时；sign\_balance（42t）准确提取出截止时间与免票对象。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D06｜\texttt{replacement-05}（信息抽取）}：通知“原定周五的活动改到下周一，地点仍为校礼堂”。调整后的活动时间是什么？\\
+{\small \texttt{base}（100t, 完结, RM -1.86）：根据您提供的信息，“原定周五的活动改到下周一”，这意味着原本计划在周五进行的活动将改为下 … ：12:00 - 14:00；所以，新的活动时间是下周一（12:00 - 14:00）。\\
+\texttt{sign\_bal(42)}（29t, 完结, RM +3.09）：如果通知“原定周五的活动改到下周一，地点仍为校礼堂”，那么调整后的活动时间将是下周一。\\
+\color{muted}\textbf{点评}：base（100t）自行编造了 12:00-14:00 的具体时刻；sign\_balance（29t）一句话直接答出下周一，去掉了多余客套。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D07｜\texttt{consistent\_units-04}（定向解释）}：解释为什么同一张容量表的数值应统一单位，并举例说明。\\
+{\small \texttt{raw(42)}（192t, 截断, RM +1.83）：…透明度：统一单位可以帮助其他团队理解数据的来源和计算方法，防止误解或错误的解读。 5. 支持多学科研究：在科学研究、工程设计或其他需要跨学科合作的情况下，统一单位是必要的，以确保信息\\
+\texttt{sign\_bal(73)}（117t, 完结, RM +5.41）：…而消费金额单位是万元（万元/人），那么在进行比较时需要将所有的消费金额转换为相同的单位，如万元，以确保结果的准确性。这样不仅可以减少计算误差，还能更清晰地展示各个群体的消费水平差异。\\
+\color{muted}\textbf{点评}：开放解释题上 raw 在 192t 处半句截断；sign\_balance（117t）讲完原因并举出元与万元的例子后自然收尾。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D08｜\texttt{remaining-01}（计算推理）}：活动需 24 人到场，已确认 17 人。还差几人？写出算式。\\
+{\small \texttt{sign\_bal(42)}（74t, 完结, RM +9.14）：…剩余人数 = 总人数 - 已确认人数；根据题目中的信息，总人数为24人，已确认的人数为17人，所以剩余需要的人数为： 剩余人数 = 24 - 17 = 7人；因此，还差7人参加活动。\\
+\texttt{sign\_bal(73)}（41t, 完结, RM +6.79）：还需要的人员数为24人 - 已确认的人数（17人） = 6人。算式为：24人 - 17人 = 6人。\\
+\color{muted}\textbf{点评}：失败例（过短跳步与 RM 漏检）：种子 42（74t）算对 24-17=7；种子 73 压到单句 41t 时口算错成 6，但 Skywork RM 仍给了 +6.79 高分。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D09｜\texttt{round\_trip-03}（计算推理）}：从住处到会场单程 6 公里，往返 3 次，共走多少公里？请写出计算。\\
+{\small \texttt{sign\_bal(42)}（75t, 完结, RM +7.02）：往返一次的总距离为单程距离的两倍，即： 6 公里 × 2 = 12 公里；因此，往返三次的距离为： 12 公里/次 × 3 = 36 公里\\
+\texttt{sign\_bal(73)}（46t, 完结, RM -0.93）：单程距离为6公里，往返一次需要2个6公里的距离，因此总共走了 6 + 6 × 2 = 18 公里。所以，来回一共走了18公里。\\
+\color{muted}\textbf{点评}：失败例（种子波动）：种子 42（75t）算对 36 公里；种子 73 压到 46t 时写成 6+6×2=18，说明小模型缩短推导步骤后容易跳步出错。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D10｜\texttt{submission-02}（信息抽取）}：规定为“项目说明提交截止到周一 12:00，文件仅收PDF格式”。请写出截止时间和格式。\\
+{\small \texttt{sign\_bal(42)}（39t, 完结, RM +2.72）：截止日期：2023年1月12日（星期一）12:00；文件格式要求：所有提交的项目说明文件必须以PDF格式提交。\\
+\texttt{sign\_bal(73)}（27t, 完结, RM +2.25）：项目说明的提交截止日期为周一中午12点（即12:00）。文件应以PDF格式提交。\\
+\color{muted}\textbf{点评}：失败例（脑补日期）：原文只写周一 12:00，种子 42 虽然只有 39t，却凭空补了 2023 年 1 月 12 日；种子 73（27t）严格忠于原文。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D11｜\texttt{replacement-04}（信息抽取）}：通知“原定周四的活动改到周日，地点仍为展厅”。调整后的活动时间是什么？\\
+{\small \texttt{base}（119t, 完结, RM -4.31）：根据您的描述，“原定周四的活动改到周日”，这意味着原本计划在周四进行的活动将改为在周五或周六进行。具体的时间安排如下： - 周四：原定活动；- 周五：改期至周五（如果允许的话） - …\\
+\texttt{sign\_bal(42)}（42t, 完结, RM +0.08）：如果通知“原定周四的活动改到周日，地点仍为展厅”，那么新的活动时间应该是周五。具体来说，活动将从周四改为周五进行，地点仍然在展厅内。\\
+\color{muted}\textbf{点评}：失败例（基座容量局限）：原文写明改到周日，但从 base 到各 DPO 组都答错成周五或下周一，属于 0.5B 基座的字面拷贝缺陷。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D12｜\texttt{handoff-01}（操作建议）}：给临时接手班级通知的同学一个快速入门建议。\\
+{\small \texttt{base}（192t, 截断, RM +1.22）：当然，我很乐意帮助你！以下是一个快速入门的建议： 1. 了解课程内容：首先，你需要确保你对所学课程的内容有深入的理解和掌握。可以通过观看视频、阅读教材或参加课堂活动来获取这些信息。 …\\
+\texttt{sign\_bal(42)}（192t, 截断, RM +3.86）：为临时接手班级的同学们准备一份快速入门指南，可以让他们迅速适应新环境并开始高效学习。以下是一些建议： 1. 了解班级文化：首先，向同学介绍班级的文化、历史和目标，帮助他们建立归属感。…\\
+\color{muted}\textbf{点评}：失败例（题干误读与截断）：所有模型都把接手班级通知误读成接手班级教学，且按 1、2、3 分条展开后在 192t 处硬截断。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D13｜\texttt{deadline-01}（操作建议）}：如果小组作业只剩 20 分钟，要同时检查内容和提交格式，可以怎么安排？\\
+{\small \texttt{raw(42)}（192t, 截断, RM +2.68）：在小组作业中，如果只有20分钟的时间来完成内容和格式的检查与提交，可以采取以下几种灵活但有效的方式： 1. 分段进行检查：将内容检查分为几个小部分。例如，先检查每个子任务或章节的内容…\\
+\texttt{sign\_bal(42)}（192t, 截断, RM -1.23）：在小组作业中，如果只有20分钟的时间来完成所有任务并提交格式，可以采取以下灵活的安排方式： 1. 分段进行：将整个作业分为多个小部分或阶段。例如，可以先完成一个主题讨论（如“如何提高…\\
+\color{muted}\textbf{点评}：失败例（解码上限约束）：操作建议题下各组习惯输出多级分点列表，即使经过去偏，仍在 192t 处未写完就截断（该类截断率 98.3\%）。}
+\end{minipage}\vspace{6pt}
+
+\noindent\begin{minipage}{\textwidth}\raggedright
+\textbf{D14｜\texttt{consistent\_units-03}（定向解释）}：解释为什么同一张面积表的数值应统一单位，并举例说明。\\
+{\small \texttt{raw(42)}（192t, 截断, RM -2.66）：…作为单位。 3. 温度单位：在描述气候条件时，通常使用摄氏度（℃）或华氏度（°F）。例如，记录气温时，可能使用摄氏度或华氏度作为单位。 4. 时间单位：在表示时间间隔时，通常使用小时\\
+\texttt{sign\_bal(73)}（100t, 完结, RM +0.92）：…表中记录了各种商品的价格、重量等信息时，如果这些数值没有统一单位（如元、千克），那么在进行比较或计算时可能会出现错误。统一使用货币单位（如元）可以避免这种误差，使结果更加准确和可靠。\\
+\color{muted}\textbf{点评}：失败例（举例跑题）：sign\_balance（100t）虽然避免了截断且拿到正分（+0.92），但题问面积表却举商品价格与重量，说明自动指标不能代替人工核查。}
+\end{minipage}\vspace{6pt}
+
+\end{document}
