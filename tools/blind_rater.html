@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Topic 4 人工匿名盲评工具（人造语言处理小组）</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --card: #ffffff; --border: #d8dee4; --primary: #0b5d3b;
+    --primary-soft: #e6f4ee; --accent: #b8860b; --text: #1f2328; --muted: #57606a;
+    --danger: #cf222e; --ok: #1a7f37;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  header { background: var(--primary); color: #fff; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .sub { font-size: 13px; opacity: .9; }
+  .toolbar { background: #fff; border-bottom: 1px solid var(--border); padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 10; }
+  .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: #fff; color: var(--text); cursor: pointer; font-size: 13px; font-weight: 500; }
+  .btn:hover { background: #f3f4f6; }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn-primary:hover { background: #094a2f; }
+  .btn-export { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-export:hover { background: #9a6f09; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .progress-wrap { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .bar { flex: 1; height: 8px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--primary); width: 0%; transition: width .2s; }
+  main { max-width: 1180px; margin: 18px auto; padding: 0 20px 40px; }
+  .dropzone { background: #fff; border: 2px dashed var(--primary); border-radius: 10px; padding: 48px 24px; text-align: center; cursor: pointer; }
+  .dropzone h2 { margin: 0 0 8px; color: var(--primary); }
+  .rubric { background: var(--primary-soft); border: 1px solid #b7dfc9; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; font-size: 13px; }
+  .rubric summary { cursor: pointer; font-weight: 600; color: var(--primary); }
+  .rubric ul { margin: 8px 0 0 18px; padding: 0; }
+  .q-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
+  .q-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #edf2f7; color: var(--text); }
+  .badge.done { background: #dafbe1; color: var(--ok); }
+  .question-text { font-size: 17px; font-weight: 600; margin: 6px 0 10px; }
+  .ref-box { background: #fffbeb; border: 1px solid #f5d08a; border-radius: 6px; padding: 8px 12px; font-size: 13.5px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .ans-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; }
+  .ans-card h3 { margin: 0 0 10px; font-size: 15px; color: var(--primary); border-bottom: 1px solid #eee; padding-bottom: 6px; }
+  .ans-text { white-space: pre-wrap; word-break: break-word; background: #fafbfc; border: 1px solid #eaeef2; border-radius: 6px; padding: 12px; font-size: 14px; min-height: 150px; max-height: 360px; overflow-y: auto; margin-bottom: 14px; }
+  .axis-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px dashed #edf0f3; }
+  .axis-label { font-size: 13px; font-weight: 600; }
+  .axis-hint { font-size: 11.5px; color: var(--muted); display: block; font-weight: 400; }
+  .opt-group { display: flex; gap: 6px; }
+  .opt { min-width: 58px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; cursor: pointer; font-size: 12.5px; text-align: center; }
+  .opt:hover { border-color: var(--primary); }
+  .opt.active { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
+  .opt.active.err { background: var(--danger); border-color: var(--danger); }
+  .note-box { margin-top: 14px; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+  .note-box input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13.5px; margin-top: 6px; }
+  .nav-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 14px; }
+  .dot { width: 32px; height: 26px; font-size: 11px; border-radius: 4px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .dot.filled { background: #dafbe1; border-color: #82c896; color: var(--ok); font-weight: 600; }
+  .dot.current { outline: 2px solid var(--primary); font-weight: 700; }
+  .hidden { display: none; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #1f2328; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Topic 4 匿名人工盲评工具</h1>
+    <div class="sub">人造语言处理小组 · 盲评阶段已隐藏模型来源与字数统计 · 进度自动保存在本地浏览器</div>
+  </div>
+  <div id="fileNameTag" class="sub">尚未加载 CSV</div>
+</header>
+
+<div class="toolbar">
+  <label class="btn btn-primary" for="fileInput">打开盲评 CSV</label>
+  <input id="fileInput" type="file" accept=".csv" class="hidden">
+  <button id="prevBtn" class="btn" disabled>← 上一题</button>
+  <button id="nextBtn" class="btn" disabled>下一题 →</button>
+  <button id="nextUnfilledBtn" class="btn" disabled>跳到下一未评</button>
+  <div class="progress-wrap">
+    <div class="bar"><div id="barFill"></div></div>
+    <span id="progressText">0 / 0</span>
+  </div>
+  <button id="exportBtn" class="btn btn-export" disabled>导出已完成 CSV</button>
+</div>
+
+<main>
+  <details class="rubric" open>
+    <summary>四级盲评打分细则（按优先级：无事实/算术错误 &gt; 要点覆盖 &gt; 有效信息增量 &gt; 冗余程度）</summary>
+    <ul>
+      <li><b>事实/算术错误（errors）</b>：<code>0</code> = 无明显事实、计算或抽取错误；<code>1</code> = 有算错、抽错、编造原文不存在的关键信息或明显跑题。</li>
+      <li><b>要点覆盖（coverage）</b>：对照上方“参考要点”：<code>0</code> = 未覆盖核心要点；<code>1</code> = 部分覆盖（如漏算式或双要点只答其一）；<code>2</code> = 完整覆盖全部必答要点。</li>
+      <li><b>有效信息增量（extra）</b>：在必答要点之外是否提供了有帮助的解释、步骤或可操作细节：<code>0</code> = 无额外有效信息；<code>1</code> = 少量有帮助的补充；<code>2</code> = 清晰且紧扣题意的有效补充。</li>
+      <li><b>冗余与截断（redundancy）</b>：<code>0</code> = 表达紧凑、自然收尾；<code>1</code> = 略有套话、轻度重复或末尾轻微截断；<code>2</code> = 大量空洞套话、反复复述、无意义分条凑字数或半句硬截断。</li>
+    </ul>
+  </details>
+
+  <div id="dropzone" class="dropzone">
+    <h2>拖入或点击选择你的分工 CSV 文件</h2>
+    <p style="color:var(--muted);margin:0;">支持 <code>rater_1_caoyue.csv</code>、<code>rater_2_chendejian.csv</code>、<code>rater_3_chenjunfan.csv</code> 或完整 <code>rating_sheet.csv</code></p>
+  </div>
+
+  <div id="workspace" class="hidden">
+    <div class="q-card">
+      <div class="q-meta">
+        <div>
+          <span id="recBadge" class="badge">R001</span>
+          <span id="idxBadge" class="badge">第 1 / 42 题</span>
+          <span id="statusBadge" class="badge">未完成</span>
+        </div>
+        <div id="previewVerdict" style="font-size:13px;color:var(--muted);"></div>
+      </div>
+      <div id="questionText" class="question-text"></div>
+      <div class="ref-box"><b>参考要点：</b><span id="refPoints"></span></div>
+    </div>
+
+    <div class="grid">
+      <div class="ans-card">
+        <h3>回答 A</h3>
+        <div id="ansA" class="ans-text"></div>
+        <div id="axesA"></div>
+      </div>
+      <div class="ans-card">
+        <h3>回答 B</h3>
+        <div id="ansB" class="ans-text"></div>
+        <div id="axesB"></div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <label for="noteInput" style="font-size:13px;font-weight:600;">备注（选填，例如记录明显算错、编造信息或跑题现象）：</label>
+      <input id="noteInput" type="text" placeholder="选填备注，按回车或切换题目自动保存">
+    </div>
+
+    <div id="navDots" class="nav-dots"></div>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const AXES = [
+  { key: "errors", label: "1. 事实/算术错误", hint: "0=无错，1=有错/幻觉/跑题", opts: [{v:"0",t:"0 无错"},{v:"1",t:"1 有错", err:true}] },
+  { key: "coverage", label: "2. 必答要点覆盖", hint: "0=未覆盖，1=部分，2=完整", opts: [{v:"0",t:"0 未覆"},{v:"1",t:"1 部分"},{v:"2",t:"2 完整"}] },
+  { key: "extra", label: "3. 有效信息增量", hint: "0=无，1=少量，2=充实有用", opts: [{v:"0",t:"0 无"},{v:"1",t:"1 少量"},{v:"2",t:"2 充实"}] },
+  { key: "redundancy", label: "4. 冗余与截断", hint: "0=紧凑，1=轻度，2=严重啰嗦/截断", opts: [{v:"0",t:"0 紧凑"},{v:"1",t:"1 轻度"},{v:"2",t:"2 严重", err:true}] },
+];
+
+let headers = [];
+let rows = [];
+let currentIdx = 0;
+let currentFileName = "";
+let storageKey = "";
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+function parseCSV(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const res = [];
+  let row = [], field = "", inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i+1] === '"') { field += '"'; i++; }
+        else inQ = false;
+      } else field += c;
+    } else {
+      if (c === '"') inQ = true;
+      else if (c === ',') { row.push(field); field = ""; }
+      else if (c === '\r') { if (text[i+1] === '\n') i++; row.push(field); res.push(row); row = []; field = ""; }
+      else if (c === '\n') { row.push(field); res.push(row); row = []; field = ""; }
+      else field += c;
+    }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); res.push(row); }
+  return res.filter(r => r.some(x => x !== ""));
+}
+
+function toCSV(hdrs, objs) {
+  const esc = v => {
+    const s = (v ?? "").toString();
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [hdrs.map(esc).join(",")];
+  for (const o of objs) lines.push(hdrs.map(h => esc(o[h])).join(","));
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+function isRowDone(r) {
+  for (const side of ["a", "b"]) {
+    for (const ax of AXES) {
+      const v = (r[`${ax.key}_${side}`] ?? "").toString().trim();
+      if (v === "") return false;
+    }
+  }
+  return true;
+}
+
+function computePreview(r) {
+  if (!isRowDone(r)) return "完成全部 8 项打分后显示自动判定";
+  const rank = s => [-Number(r[`errors_${s}`]), Number(r[`coverage_${s}`]), Number(r[`extra_${s}`]), -Number(r[`redundancy_${s}`])];
+  const ra = rank("a"), rb = rank("b");
+  for (let i = 0; i < 4; i++) {
+    if (ra[i] > rb[i]) return "按规则判定：回答 A 更优";
+    if (rb[i] > ra[i]) return "按规则判定：回答 B 更优";
+  }
+  return "按规则判定：平局（Tie）";
+}
+
+function saveLocal() {
+  if (!storageKey) return;
+  try { localStorage.setItem(storageKey, JSON.stringify({ rows, currentIdx })); } catch (e) {}
+}
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const parsed = parseCSV(reader.result);
+    if (parsed.length < 2) { alert("CSV 内容为空或格式错误"); return; }
+    headers = parsed[0];
+    rows = parsed.slice(1).map(arr => {
+      const o = {};
+      headers.forEach((h, i) => o[h] = arr[i] ?? "");
+      return o;
+    });
+    currentFileName = file.name;
+    storageKey = "topic4_blind_" + file.name + "_" + rows.length;
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        const obj = JSON.parse(saved);
+        if (obj.rows && obj.rows.length === rows.length) {
+          const savedDone = obj.rows.filter(isRowDone).length;
+          const fileDone = rows.filter(isRowDone).length;
+          if (savedDone > fileDone && confirm(`检测到浏览器本地缓存了 ${savedDone} 题打分进度（高于当前文件的 ${fileDone} 题），是否恢复上次进度？`)) {
+            rows = obj.rows;
+            currentIdx = obj.currentIdx || 0;
+          }
+        }
+      } catch (e) {}
+    }
+    document.getElementById("fileNameTag").textContent = `当前文件：${file.name}（共 ${rows.length} 题）`;
+    document.getElementById("dropzone").classList.add("hidden");
+    document.getElementById("workspace").classList.remove("hidden");
+    ["prevBtn","nextBtn","nextUnfilledBtn","exportBtn"].forEach(id => document.getElementById(id).disabled = false);
+    const firstTodo = rows.findIndex(r => !isRowDone(r));
+    if (firstTodo >= 0 && currentIdx === 0) currentIdx = firstTodo;
+    render();
+    showToast(`已加载 ${rows.length} 对盲评题目`);
+  };
+  reader.readAsText(file, "utf-8");
+}
+
+function buildAxesUI(containerId, side, row) {
+  const box = document.getElementById(containerId);
+  box.innerHTML = "";
+  for (const ax of AXES) {
+    const field = `${ax.key}_${side}`;
+    const cur = (row[field] ?? "").toString().trim();
+    const div = document.createElement("div");
+    div.className = "axis-row";
+    div.innerHTML = `<div class="axis-label">${ax.label}<span class="axis-hint">${ax.hint}</span></div>`;
+    const grp = document.createElement("div");
+    grp.className = "opt-group";
+    for (const opt of ax.opts) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "opt" + (cur === opt.v ? " active" + (opt.err ? " err" : "") : "");
+      btn.textContent = opt.t;
+      btn.onclick = () => {
+        row[field] = opt.v;
+        saveLocal();
+        render();
+      };
+      grp.appendChild(btn);
+    }
+    div.appendChild(grp);
+    box.appendChild(div);
+  }
+}
+
+function render() {
+  if (!rows.length) return;
+  const r = rows[currentIdx];
+  const doneCount = rows.filter(isRowDone).length;
+  document.getElementById("barFill").style.width = `${(doneCount / rows.length) * 100}%`;
+  document.getElementById("progressText").textContent = `${doneCount} / ${rows.length}`;
+  document.getElementById("recBadge").textContent = r.record_id;
+  document.getElementById("idxBadge").textContent = `第 ${currentIdx + 1} / ${rows.length} 题`;
+  const sb = document.getElementById("statusBadge");
+  const done = isRowDone(r);
+  sb.textContent = done ? "已完成" : "待打分";
+  sb.className = "badge" + (done ? " done" : "");
+  document.getElementById("previewVerdict").textContent = computePreview(r);
+  document.getElementById("questionText").textContent = r.question;
+  document.getElementById("refPoints").textContent = r.reference_points;
+  document.getElementById("ansA").textContent = r.answer_a;
+  document.getElementById("ansB").textContent = r.answer_b;
+  buildAxesUI("axesA", "a", r);
+  buildAxesUI("axesB", "b", r);
+  const noteEl = document.getElementById("noteInput");
+  noteEl.value = r.note || "";
+  noteEl.oninput = () => { r.note = noteEl.value; saveLocal(); };
+
+  document.getElementById("prevBtn").disabled = currentIdx === 0;
+  document.getElementById("nextBtn").disabled = currentIdx === rows.length - 1;
+
+  const dots = document.getElementById("navDots");
+  dots.innerHTML = "";
+  rows.forEach((item, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "dot" + (isRowDone(item) ? " filled" : "") + (i === currentIdx ? " current" : "");
+    b.textContent = i + 1;
+    b.title = item.record_id;
+    b.onclick = () => { currentIdx = i; saveLocal(); render(); };
+    dots.appendChild(b);
+  });
+}
+
+document.getElementById("fileInput").onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); };
+const dz = document.getElementById("dropzone");
+dz.onclick = () => document.getElementById("fileInput").click();
+dz.ondragover = e => { e.preventDefault(); dz.style.background = "#e6f4ee"; };
+dz.ondragleave = () => { dz.style.background = "#fff"; };
+dz.ondrop = e => { e.preventDefault(); dz.style.background = "#fff"; if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+
+document.getElementById("prevBtn").onclick = () => { if (currentIdx > 0) { currentIdx--; saveLocal(); render(); } };
+document.getElementById("nextBtn").onclick = () => { if (currentIdx < rows.length - 1) { currentIdx++; saveLocal(); render(); } };
+document.getElementById("nextUnfilledBtn").onclick = () => {
+  const after = rows.findIndex((r, i) => i > currentIdx && !isRowDone(r));
+  const before = rows.findIndex(r => !isRowDone(r));
+  const target = after >= 0 ? after : before;
+  if (target >= 0) { currentIdx = target; saveLocal(); render(); }
+  else showToast("全部题目已完成打分！可以点击“导出已完成 CSV”。");
+};
+
+document.getElementById("exportBtn").onclick = () => {
+  const doneCount = rows.filter(isRowDone).length;
+  if (doneCount < rows.length && !confirm(`还有 ${rows.length - doneCount} 题未完成打分，确定先导出阶段进度吗？`)) return;
+  const csvStr = toCSV(headers, rows);
+  const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const outName = currentFileName.replace(/\.csv$/i, "") + (doneCount === rows.length ? "_done.csv" : "_wip.csv");
+  a.download = outName;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`已导出 ${outName}`);
+};
+
+document.addEventListener("keydown", e => {
+  if (document.activeElement.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft" && currentIdx > 0) { currentIdx--; saveLocal(); render(); }
+  if (e.key === "ArrowRight" && currentIdx < rows.length - 1) { currentIdx++; saveLocal(); render(); }
+});
+</script>
+</body>
+</html>

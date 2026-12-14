@@ -1,0 +1,25 @@
+{
+  "decoding": "greedy",
+  "do_sample": false,
+  "batch_size": 30,
+  "padding_side": "left",
+  "max_new_tokens_stage2": 192,
+  "max_new_tokens_exp_b": 384,
+  "test_samples": "data/test.json",
+  "verifiable_categories": [
+    "计算推理",
+    "信息抽取"
+  ],
+  "human_blind_eval": {
+    "source_seed": 42,
+    "total_pairs": 96,
+    "stratification": "4 categories x 2 detail levels x 6 questions x 2 methods (gap_cap/sign_balance vs raw)",
+    "dual_rater_overlap_pairs": 32,
+    "rubric_priority": [
+      "errors (0/1, lower better)",
+      "coverage (0/1/2, higher better)",
+      "extra (0/1/2, higher better)",
+      "redundancy (0/1/2, lower better)"
+    ]
+  }
+}

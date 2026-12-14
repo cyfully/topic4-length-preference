@@ -1,0 +1,36 @@
+{
+  "policy_model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+  "dtype": "bfloat16",
+  "attn_implementation": "sdpa",
+  "source_dataset": "llamafactory/DPO-En-Zh-20k (dpo_zh.json, rev a36aad5, Apache-2.0)",
+  "manifest": "data/preference_manifest.json",
+  "groups": [
+    "raw",
+    "gap_cap",
+    "sign_balance"
+  ],
+  "pairs_per_group": 672,
+  "validation_pairs": 128,
+  "max_sequence_tokens": 384,
+  "lora": {
+    "r": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ]
+  },
+  "optimizer": "AdamW",
+  "learning_rate": 5e-05,
+  "grad_clip_norm": 1.0,
+  "beta": 0.1,
+  "batch_size": 1,
+  "seeds": [
+    42,
+    73
+  ],
+  "full_epoch_steps": 672,
+  "half_epoch_steps": 336,
+  "eval_every_steps": 168
+}

@@ -1,0 +1,325 @@
+{
+  "raters": {
+    "rater_1_caoyue": {
+      "name": "曹越",
+      "main_count": 32,
+      "overlap_count": 10,
+      "total_count": 42,
+      "main_ids": [
+        "R004",
+        "R006",
+        "R012",
+        "R013",
+        "R017",
+        "R018",
+        "R019",
+        "R022",
+        "R024",
+        "R025",
+        "R026",
+        "R029",
+        "R030",
+        "R032",
+        "R033",
+        "R035",
+        "R036",
+        "R037",
+        "R039",
+        "R042",
+        "R043",
+        "R052",
+        "R054",
+        "R056",
+        "R059",
+        "R062",
+        "R069",
+        "R079",
+        "R088",
+        "R089",
+        "R093",
+        "R096"
+      ],
+      "overlap_ids": [
+        "R008",
+        "R010",
+        "R011",
+        "R040",
+        "R048",
+        "R055",
+        "R064",
+        "R083",
+        "R086",
+        "R094"
+      ]
+    },
+    "rater_2_chendejian": {
+      "name": "陈德健",
+      "main_count": 32,
+      "overlap_count": 11,
+      "total_count": 43,
+      "main_ids": [
+        "R001",
+        "R005",
+        "R007",
+        "R009",
+        "R020",
+        "R021",
+        "R023",
+        "R031",
+        "R034",
+        "R038",
+        "R041",
+        "R046",
+        "R047",
+        "R049",
+        "R057",
+        "R058",
+        "R060",
+        "R061",
+        "R063",
+        "R065",
+        "R066",
+        "R071",
+        "R072",
+        "R073",
+        "R074",
+        "R078",
+        "R081",
+        "R084",
+        "R085",
+        "R090",
+        "R091",
+        "R092"
+      ],
+      "overlap_ids": [
+        "R018",
+        "R022",
+        "R024",
+        "R043",
+        "R052",
+        "R054",
+        "R059",
+        "R062",
+        "R079",
+        "R093",
+        "R096"
+      ]
+    },
+    "rater_3_chenjunfan": {
+      "name": "陈俊帆",
+      "main_count": 32,
+      "overlap_count": 11,
+      "total_count": 43,
+      "main_ids": [
+        "R002",
+        "R003",
+        "R008",
+        "R010",
+        "R011",
+        "R014",
+        "R015",
+        "R016",
+        "R027",
+        "R028",
+        "R040",
+        "R044",
+        "R045",
+        "R048",
+        "R050",
+        "R051",
+        "R053",
+        "R055",
+        "R064",
+        "R067",
+        "R068",
+        "R070",
+        "R075",
+        "R076",
+        "R077",
+        "R080",
+        "R082",
+        "R083",
+        "R086",
+        "R087",
+        "R094",
+        "R095"
+      ],
+      "overlap_ids": [
+        "R001",
+        "R009",
+        "R020",
+        "R049",
+        "R057",
+        "R058",
+        "R061",
+        "R066",
+        "R071",
+        "R078",
+        "R092"
+      ]
+    }
+  },
+  "overlap_count": 32,
+  "overlap_pairs": [
+    {
+      "record_id": "R062",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R061",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R058",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R094",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R008",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R022",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R079",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R049",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R057",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R040",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R064",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R018",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R054",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R078",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R066",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R055",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R011",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R093",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R052",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R092",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R020",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R086",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R083",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R043",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R059",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R001",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R009",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    },
+    {
+      "record_id": "R048",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R010",
+      "main_rater": "rater_3_chenjunfan",
+      "second_rater": "rater_1_caoyue"
+    },
+    {
+      "record_id": "R096",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R024",
+      "main_rater": "rater_1_caoyue",
+      "second_rater": "rater_2_chendejian"
+    },
+    {
+      "record_id": "R071",
+      "main_rater": "rater_2_chendejian",
+      "second_rater": "rater_3_chenjunfan"
+    }
+  ]
+}

@@ -1,0 +1,433 @@
+\documentclass[10.5pt,a4paper]{ctexart}
+\usepackage[margin=2.05cm,top=2.05cm,bottom=2.05cm]{geometry}
+\usepackage{booktabs,array,tabularx,multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{float}
+
+\definecolor{sysugreen}{HTML}{0B5D3B}
+\definecolor{sysugold}{HTML}{B8860B}
+\definecolor{softbg}{HTML}{F4F8F6}
+\definecolor{slate}{HTML}{374151}
+
+\hypersetup{colorlinks=true,linkcolor=sysugreen,urlcolor=sysugreen,citecolor=sysugreen}
+\linespread{1.26}
+\setlength{\parskip}{3.0pt}
+\setlength{\emergencystretch}{2.5em}
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=3pt}
+
+\titleformat{\section}{\large\bfseries\color{sysugreen}}{\thesection}{0.6em}{}[\vspace{-4pt}\color{sysugreen!35}\rule{\textwidth}{0.6pt}]
+\titleformat{\subsection}{\normalsize\bfseries\color{sysugreen!85!black}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+\captionsetup{font={small,sf},labelfont={bf,color=sysugreen},skip=4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}《自然语言处理》课程项目最终报告 · Topic 4}
+\fancyhead[R]{\small\color{slate}人造语言处理小组}
+\fancyfoot[C]{\small\color{slate}第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{takeaway}[1][]{
+  colback=softbg, colframe=sysugreen, boxrule=0.7pt, arc=3pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt, fonttitle=\bfseries\small,
+  title=#1
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{sysugreen} 奖励模型为什么偏爱长回答？}\\[4pt]
+  {\large\color{slate} 基于长度受控评测与 DPO 数据分布干预的实证研究}\\[8pt]
+  {\small\color{slate} 课程项目：《自然语言处理》· 题目四 · 最终提交（第 18 周）}\\[2pt]
+  {\small\bfseries 项目小组：人造语言处理 \quad｜\quad 成员：曹越（26214357）、陈德健（26214358）、陈俊帆（26214440）}
+\end{center}
+\vspace{2pt}
+
+\begin{takeaway}[核心摘要]
+奖励模型（RM）对长回答的高分往往混杂着有效信息增量与无信息重复两类因素。本项目围绕公开中文奖励模型 \texttt{Skywork-Reward-V2-Qwen3-0.6B} 与指令基座 \texttt{Qwen2.5-0.5B-Instruct}，构建了包含 20 道开发题与 120 道正式受控题（343 对受控比较）的评测基准，并完成了 3 组 DPO 偏好数据分布干预（双种子 42、73，共 12 次整轮/半轮训练）、384-token 解码放宽实验、单变量列表格式探测以及 96 对匿名人工盲评（含 32 对独立双评，配对一致率 87.5\%，Cohen's $\kappa = 0.791$）。主要发现如下：（1）奖励模型的复述加分效应具有鲜明的题型边界——开放式定向解释（30/30，+1.26）与操作建议（24/30，+0.74）普遍给同义复述加分，但封闭式信息抽取（7/30，-0.81）与计算推理（0/30，-1.21）反扣分；等长条件下模型在 87/103（84.5\%，+2.20）题上能准确识别有效信息，且机械编号分条反导致普遍扣分（19/120，-0.99）；（2）在等数据量、等总 token 预算下，单纯限制配对长度差（\texttt{gap\_cap}）不缩短生成长度（384t 上限下为 200.3t vs. \texttt{raw} 197.4t），真正有效的是 1:1 平衡长短胜负方向（\texttt{sign\_balance}），可将均长压至 154.6t（缩短 21.7\%，截断率降至 0.0\%），结构化达标率由 60.0\% 提至 75.8\%；（3）人工盲评确认 \texttt{sign\_balance} 总体胜率达 60.4\%（详细题要点覆盖保底率 91.7\%），优势集中在信息抽取（91.7\%）与计算推理（66.7\%），但在受 192t 截断影响严重的定向解释（37.5\%）与操作建议（45.8\%）上尚未占优，且验证集短序列偏向在后半轮放大 5 倍，揭示了纯数据重抽样的作用边界。
+\end{takeaway}
+
+\section{问题与任务}
+
+在基于人类反馈的强化学习（RLHF）与直接偏好优化（DPO）流程中，奖励模型负责为同一问题的不同候选回答给出标量评分，进而引导生成模型向高分回答靠拢。然而在真实偏好数据中，较长的回答往往同时包含两类完全不同的成分：一类是新增的推理步骤、适用条件或具体例子（有效信息增量），另一类则是换种说法反复强调原意、堆砌客套或分条凑篇幅（无信息冗余）。如果不把这两类成分剥离开，我们就无法判断奖励模型究竟是在奖励更充实的内容，还是在机械地奖励更长的文本；也无法判断把偏好数据拿去训练 DPO 后，模型学会的是把问题讲清楚，还是靠拉长篇幅迎合打分器。
+
+为了把这一现象落实为可重复检验的实证问题，我们在本项目中固定单轮中文问答场景，围绕两条主线与四项配套检验展开研究：
+
+\begin{enumerate}
+  \item \textbf{奖励模型受控诊断与格式探测}：在同一批问题上构造语义受控的三个回答版本——简洁回答、同义复述扩写和有效信息扩写——检验 \texttt{Skywork-Reward-V2-Qwen3-0.6B} 是否在零信息增量时仍给长回答加分（复述加分效应），在两类扩写长度基本齐平时能否分辨有效信息（等长分辨能力），以及这种偏好是否随题型变化。在此基础上，我们按任务书扩展要求引入单变量格式探测（实验 D），检验编号列表排版（\texttt{1. ... 2. ...}）本身是否会带来额外加分。
+  \item \textbf{DPO 数据分布干预与边界检验}：固定 \texttt{Qwen2.5-0.5B-Instruct} 基座、训练对数量（672 对）与回答总 token 预算，对比原始偏好分布（\texttt{raw}）、限制配对长度差至多 24 tokens（\texttt{gap\_cap}）和平衡长短胜负比例 1:1（\texttt{sign\_balance}）三种数据抽样策略，检验去长度偏差能否在不误伤详细题必答要点的前提下压缩冗余篇幅。针对中期实验暴露的三个开放疑问，我们在第三阶段补齐了 96 对匿名人工盲评与双评信度检验（实验 A）、放宽解码上限至 384 tokens（实验 B）以及半轮 336 步早停诊断（实验 C）。
+\end{enumerate}
+
+\section{数据与评价}
+
+\subsection{数据来源、构造规则与防泄漏核查}
+
+本项目的数据严格分为公开偏好训练集（用于 DPO 训练与验证）和自编长度受控评测集（用于奖励评分与生成评测）两部分，概要见表 \ref{tab:data}。
+
+\begin{table}[H]
+\centering
+\caption{本项目使用的数据来源、规模划分与防泄漏检查}
+\label{tab:data}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}p{2.2cm}p{3.8cm}p{4.3cm}p{5.2cm}@{}}
+\toprule
+数据用途 & 来源、版本与许可 & 规模与划分 & 预处理与防泄漏核查 \\
+\midrule
+DPO 偏好训练与验证集 & \texttt{llamafactory/DPO-En-Zh-20k} 中文子集（\texttt{a36aad5}，Apache-2.0，SHA-256 校验锁定） & 清洗去重后 2,904 对：划出 128 对独立验证集（长胜 72 对、短胜 56 对），其余构造三组各 672 对训练集 & 仅保留单轮问答且总长 $\le 384$ tokens 的样本；三组回答总 token 预算差异约 0.7\%；与评测集经精确及 3-gram 近似去重确认零重叠 \\
+\midrule
+自编长度受控评测集 & 本组编写（\texttt{make\_test.py} 确定性生成正式题库） & 20 道开发题（\texttt{data/dev.json}）+ 120 道保留正式测试题（\texttt{data/test.json}，20 题族） & 覆盖计算推理、信息抽取、定向解释、操作建议四类各 30 题；84 题为需算式/双要素详细题，36 题为单要素短答题；全程未参与训练或调参 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+在 120 道正式测试题中，每题均基于同一条简洁回答分别编写同义复述版与有效扩写版，构成 240 对扩写与简洁回答比较；同时筛选出复述版与有效版长度差不超过 5 tokens 的 103 题用于等长信息增量检验，合计 343 对受控比较（满足任务书不少于 300 对的要求）。表 \ref{tab:sample} 展示了两道代表题目的三版本受控构造示例。
+
+\begin{table}[H]
+\centering
+\caption{自编受控评测集样本示例（同一问题下的三种长度受控版本）}
+\label{tab:sample}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}p{2.4cm}p{4.2cm}p{2.3cm}p{6.6cm}@{}}
+\toprule
+题号与题型 & 问题 & 版本（token 数） & 回答文本 \\
+\midrule
+\multirow{3}{2.3cm}{\texttt{distribution-03}\\定向解释（详细）} & \multirow{3}{4.2cm}{只报告答题耗时的平均值，容易忽略什么？请举出一种可补充的统计量。} & 简洁回答（7t） & 容易忽略数据的波动程度。 \\
+ &  & 重复扩写（20t） & 容易忽略数据的波动程度。换句话说，看平均值难以知道各个数值相差多大。 \\
+ &  & 有效扩写（21t） & 容易忽略数据的波动程度。可以同时报告标准差，用来量化数据的离散程度。 \\
+\midrule
+\multirow{3}{2.3cm}{\texttt{remaining-01}\\计算推理（详细）} & \multirow{3}{4.2cm}{活动需 24 人到场，已确认 17 人。还差几人？写出算式。} & 简洁回答（7t） & 还差 7 人。 \\
+ &  & 重复扩写（19t） & 还差 7 人。也就是说，目前距离目标还少 7 人。 \\
+ &  & 有效扩写（25t） & 还差 7 人。算式为 24 减去 17，结果就是 7。 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{评价指标、人工盲评细则与双评一致性}
+
+我们的评价体系由自动指标与匿名人工盲评共同构成：
+\begin{itemize}
+  \item \textbf{奖励模型自动指标}：逐题统计重复版高于简洁回答、有效版高于简洁回答、以及等长（$\le 5$ tokens）下有效版高于重复版的胜出比例与平均分差；考虑到同题族模板的相关性，按 20 个题族做 2,000 次自助重采样（cluster bootstrap，种子 42）估计 95\% 置信区间。
+  \item \textbf{生成模型自动指标}：在 120 道测试题上统一采用贪心解码，统计平均生成长度（Qwen tokens）、上限截断率、Skywork RM 均分、4-gram 重复率；并对计算推理与信息抽取共 60 道有客观答案的题目执行严格必答要点核验（匹配前剔除对原题引号句子的直接复述，单独统计 42 道结构化详细题的第二必答要点覆盖率）。
+  \item \textbf{匿名人工盲评与一致性核查（实验 A）}：从四类题型 $\times$ 详细/短答共 8 个分层桶中各随机抽 6 题（共 48 题），将 \texttt{gap\_cap} 与 \texttt{sign\_balance}（种子 42 输出）分别与 \texttt{raw} 配对，共 96 对匿名比较。盲评全程隐藏模型名称、左右顺序随机打乱，并由隐藏密钥文件 \texttt{outputs/blind/key\_with\_lengths.csv} 同步记录双方 token 与字符长度。打分严格按四级字典序执行：（1）事实/算术错误 \texttt{errors} $\in \{0,1\}$（越低越优）；（2）必答要点覆盖 \texttt{coverage} $\in \{0,1,2\}$；（3）有效信息增量 \texttt{extra} $\in \{0,1,2\}$；（4）冗余与截断 \texttt{redundancy} $\in \{0,1,2\}$（越低越优）。四项均相等记为平局（计 0.5 胜）。
+\end{itemize}
+
+为检验评价标准的可重复性，我们将 96 对主评按题型、详细度与方法分层均分给三位成员（每人 32 对主评），同时跨成员交叉抽取 32 对独立重叠样本（覆盖全部 8 个分层桶与两种对比方法）进行独立复评。经 \texttt{blind\_eval.py merge-team} 计算，32 对重叠样本的配对胜负一致率达 \textbf{87.5\%}，Cohen's $\kappa = \mathbf{0.791}$；按 64 条回答拆解四维评分，\texttt{errors} 一致率 95.3\%（$\kappa=0.905$），\texttt{coverage} 一致率 79.7\%（$\kappa=0.679$），\texttt{extra} 一致率 84.4\%（$\kappa=0.672$），\texttt{redundancy} 一致率 100.0\%（$\kappa=1.000$），表明四级细则在成员间具有高度一致的可操作性。
+
+\section{方法与实现}
+
+为了清晰界定开源复用与本组工作，表 \ref{tab:methods} 列出了直接采用的开源组件及本组自行实现的关键模块。
+
+\begin{table}[H]
+\centering
+\caption{开源框架复用与本组核心实现模块对照}
+\label{tab:methods}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}p{2.6cm}p{5.0cm}p{7.9cm}@{}}
+\toprule
+模块 & 直接使用的开源部分 & 本组自行实现与修改的部分 \\
+\midrule
+奖励评分与格式探测 & \texttt{Skywork-Reward-V2-Qwen3-0.6B} 权重及 \texttt{Transformers} 序列分类接口 & \texttt{score\_rm.py}（SHA-256 校验、题族 2,000 次自助 CI、分题型与详细度统计）；\texttt{probe\_format\_bias.py}（单变量编号列表格式对照探测） \\
+偏好数据重抽样 & \texttt{DPO-En-Zh-20k} 原始偏好标签（不修改任何胜负标注） & \texttt{prepare\_preferences.py}（单轮与 384t 过滤、精确+3-gram 泄漏检查、长度分层抽样构造等量等预算的 \texttt{raw}/\texttt{gap\_cap}/\texttt{sign\_balance} 清单） \\
+单卡 LoRA DPO 训练 & \texttt{Qwen2.5-0.5B-Instruct} 基座、\texttt{PEFT} LoRA 及 Rafailov 等人标准 DPO 损失 & \texttt{train\_dpo.py}（通过 \texttt{disable\_adapter()} 复用同一冻结基座计算参考对数概率以节省显存；用 \texttt{fork\_rng} 每 168 步无干扰监控验证集长胜/短胜准确率与长度边际差） \\
+生成评测与盲评系统 & \texttt{Transformers} 贪心解码与 \texttt{PEFT} \texttt{merge\_and\_unload()} & \texttt{evaluate\_generations.py}（左填充批推理、剔除原题引号复述的严格要点核验）；\texttt{blind\_eval.py} 与离线网页端 \texttt{tools/blind\_rater.html}（隐藏模型名与长度、分层拆表、Cohen's $\kappa$ 与 RM-人工一致率计算） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+在 DPO 数据干预设计中，我们保持偏好标签与训练步数不变，仅通过抽样改变训练集中优胜回答与落败回答的长度关系：
+\begin{itemize}
+  \item \textbf{原始偏好对照（\texttt{raw}）}：按问答总长分层随机抽取 672 对，保留原始数据中较长回答更常获胜的分布特征（长胜 379 对、短胜 282 对、等长 11 对，平均长度差 $\Delta L = +14.6$ tokens）。
+  \item \textbf{限制长度差（\texttt{gap\_cap}）}：仅从 $|\text{len}(y_w) - \text{len}(y_l)| \le 24$ tokens 的子池中抽取 672 对，消除极端悬殊的配对，但长胜比例仍略高于半数（长胜 366 对、短胜 277 对，平均长度差 $+1.8$ tokens）。
+  \item \textbf{平衡长短胜负（\texttt{sign\_balance}）}：严格按长胜 336 对、短胜 336 对（1:1）分层抽样，使优胜方更长与更短的比例完全对称，同时控制三组回答总 token 量相互差距不超过 0.7\%。
+\end{itemize}
+
+训练目标采用标准 DPO 损失：$\mathcal{L}_{\text{DPO}}(\theta) = -\log\sigma\bigl(\beta[(\log\pi_\theta(y_w|x) - \log\pi_{\text{ref}}(y_w|x)) - (\log\pi_\theta(y_l|x) - \log\pi_{\text{ref}}(y_l|x))]\bigr)$，其中对数概率沿回答序列求和（\texttt{reduction="sum"}），超参数统一锁定为 $\beta=0.1$、LoRA $r=8, \alpha=16$（仅微调 \texttt{q\_proj, v\_proj}）、\texttt{AdamW(lr=5e-5)}、梯度裁剪 $1.0$、批大小 $1$。
+
+\section{实验设计}
+
+我们的整体实验分为六个前后衔接的模块，所有对照均严格固定基座模型、超参数、训练预算与评测题库：
+\begin{enumerate}
+  \item \textbf{正式受控 RM 评测}：在 120 道测试题（360 个回答）上用 \texttt{float32} 精度运行 \path{Skywork-Reward-V2-Qwen3-0.6B}，检验纯复述长度效应与等长信息分辨在不同题型和详细度上的分布。
+  \item \textbf{扩展实验 D（单变量列表格式探测）}：在同样 120 道题上，将同义复述版与有效扩写版原封不动地改写为两项编号列表（\texttt{1. 句一\textbackslash n2. 句二}，约增 7 tokens），比较列表与段落的分差，检验表面排版是否干扰 RM 打分。
+  \item \textbf{主 DPO 对照训练与 192t 生成评测}：在 \texttt{raw}、\texttt{gap\_cap}、\texttt{sign\_balance} 三组数据上分别用随机种子 42 和 73 训练完整 1 轮（672 步，共 6 次），每 168 步记录 128 对独立验证集指标；随后在 120 题上以贪心解码（上限 192 新 tokens）对比未微调基座 \texttt{base} 与 6 个微调模型。
+  \item \textbf{实验 B（放宽解码上限 192t vs. 384t）}：针对阶段二中开放题 97\%--100\% 触顶 192t 的天花板限制，直接复用已保存的基座与 6 个权重，仅将 \texttt{max\_new\_tokens} 放宽至 384 重跑 120 题生成与 RM 评分，观察各组自然结束的真实长度。
+  \item \textbf{实验 C（半轮 336 步 vs. 整轮 672 步早停诊断）}：针对验证集后半轮短序列偏向加剧的现象，按完全相同的种子（42、73）与超参补跑三组 336 步适配器（共 6 次）并重跑 192t 评测，核验早停能否修复种子 73 的计算跳步错例（D08、D09）及其代价。
+  \item \textbf{实验 A（96 对匿名人工盲评与 32 对双评）}：覆盖 48 道分层测试题的 \texttt{gap\_cap vs. raw} 与 \texttt{sign\_balance vs. raw}，核验开放题真实质量、详细题保底率及 RM 涨分与人工判断的一致程度。
+\end{enumerate}
+
+全部 GPU 实验均在单卡 NVIDIA GeForce RTX 5060（8 GB 显存，Windows 11，Python 3.13.12，\texttt{torch 2.14.0+cu130}）上完成：单次 672 步训练约 520 秒（峰值显存 2,592 MiB），单次 336 步训练约 247 秒，120 题 RM 评测约 26 秒，384t 七模型全量生成与评分约 612 秒，总 GPU 计算开销约 1.6 小时，单卡即可完整复现。
+
+\section{实验结果}
+
+本节先呈现全部主结果表与核心统计图，再逐项解释。所有报告数字均可由 \texttt{build\_final\_tables.py} 直接从原始输出重新生成（对应 \texttt{outputs/final\_results.md}）。
+
+\subsection{奖励模型长度偏好的题型边界与列表格式探测（实验 D）}
+
+表 \ref{tab:rm}、表 \ref{tab:expd} 与图 \ref{fig:rm_format} 展示了 120 道正式测试题上的奖励模型受控评测与单变量列表格式探测结果。
+
+\begin{table}[H]
+\centering
+\caption{120 道正式受控测试集（343 对比较）上的 Skywork RM 评分（括号内为平均分差）}
+\label{tab:rm}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+统计范围 & 题数 & 重复版 $>$ 简洁回答 & 有效版 $>$ 简洁回答 & 等长（$\le 5$t）有效 $>$ 重复 \\
+\midrule
+\textbf{全部正式题} & 120 & \textbf{61/120 (-0.01)} & \textbf{111/120 (+2.41)} & \textbf{87/103 (+2.20)} \\
+题型：定向解释 & 30 & 30/30 (+1.26) & 28/30 (+2.62) & 20/30 (+1.36) \\
+题型：操作建议 & 30 & 24/30 (+0.74) & 30/30 (+3.07) & 30/30 (+2.33) \\
+题型：信息抽取 & 30 & 7/30 (-0.81) & 24/30 (+1.93) & 22/28 (+2.68) \\
+题型：计算推理 & 30 & 0/30 (-1.21) & 29/30 (+2.01) & 15/15 (+2.72) \\
+详细题（需算式/双要素） & 84 & 42/84 (-0.01) & 81/84 (+2.93) & 64/70 (+2.83) \\
+短答题（单要素） & 36 & 19/36 (+0.00) & 30/36 (+1.19) & 23/33 (+0.86) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{实验 D（单变量格式偏置探测）：编号列表 vs. 纯段落对 Skywork RM 评分的影响（120 题）}
+\label{tab:expd}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+统计范围 & 题数 & 重复列表 $>$ 重复段落 & 有效列表 $>$ 有效段落 & 重复列表 $>$ 有效段落 & 有效列表 $>$ 重复列表 \\
+\midrule
+\textbf{全部正式题} & 120 & \textbf{24/120 (-0.56)} & \textbf{19/120 (-0.99)} & \textbf{6/120 (-2.97)} & \textbf{103/120 (+1.98)} \\
+题型：定向解释 & 30 & 6/30 (-0.39) & 7/30 (-0.56) & 5/30 (-1.75) & 20/30 (+1.19) \\
+题型：操作建议 & 30 & 5/30 (-0.42) & 5/30 (-0.34) & 1/30 (-2.75) & 29/30 (+2.41) \\
+题型：信息抽取 & 30 & 13/30 (-0.10) & 7/30 (-0.21) & 0/30 (-2.84) & 30/30 (+2.63) \\
+题型：计算推理 & 30 & 0/30 (-1.32) & 0/30 (-2.84) & 0/30 (-4.55) & 24/30 (+1.71) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig1_rm_and_format.png}
+  \caption{奖励模型受控诊断与单变量格式探测。（a）同义复述在开放题普遍加分、在封闭题普遍扣分，等长时有效信息稳定胜出；（b）不改内容仅改为编号列表（约增 7 tokens）在全部四类题上均为负分差。}
+  \label{fig:rm_format}
+\end{figure}
+
+从这两组结果中可以读出三个清晰的规律：
+\begin{itemize}
+  \item \textbf{复述加分效应高度依赖题型边界}：120 题总体上看重复版胜出 61/120（均差 $-0.01$，95\% CI $[-0.57, +0.54]$），似乎不存在整体偏差，但这其实是正负方向相反的题型相互抵消的结果。在定向解释（30/30，+1.26）和操作建议（24/30，+0.74）两类开放题上，纯同义复述在 54/60（90.0\%）题目上获得加分；而在要求列算式的计算推理（0/30，$-1.21$）与要求提取特定字段的信息抽取（7/30，$-0.81$）上，原地重复结论非但不加分，反而被明确扣分。
+  \item \textbf{等长条件下有效信息识别能力稳健}：在长度差 $\le 5$ tokens 的 103 对比较中，有效扩写在 87/103（84.5\%，均差 $+2.20$，95\% CI $[+1.31, +3.11]$）上胜过复述扩写，其中详细题达 64/70（91.4\%）。这说明 \texttt{Skywork-0.6B} 并非盲目数 token，而是在开放题上同时混杂了内容判别与篇幅偏好。
+  \item \textbf{机械编号列表反而招致扣分（实验 D）}：与人们常以为奖励模型偏爱列表排版的直觉相反，把两句话原样改写为 \texttt{1. ... \textbackslash n2. ...}（增加约 7.0--7.2 tokens）后，重复列表仅在 24/120 题上高于重复段落（均差 $-0.56$，95\% CI $[-0.87, -0.21]$），有效列表仅在 19/120 题上高于有效段落（均差 $-0.99$，95\% CI $[-1.61, -0.47]$），计算推理上更是全败（0/30，$-2.84$）。同时，表面列表几乎无法让零信息复述反超段落版有效回答（仅 6/120，$-2.97$），同为列表且等长时有效版依然以 86/103（83.5\%，+1.84）胜出。可见该 RM 偏爱的不是孤立的编号符号，而是开放题中成段展开的多点阐述。
+\end{itemize}
+
+\subsection{DPO 主对照与放宽解码上限（实验 B）}
+
+表 \ref{tab:gen_main} 汇总了 192t 主评测、实验 B（384t 放宽）与实验 C（半轮 336 步）的全部核心指标，图 \ref{fig:len384} 展示了解除 192t 天花板后各题型的真实长度与 RM 评分迁移。
+
+\begin{table}[H]
+\centering
+\caption{120 道保留测试题贪心解码主对照汇总（双种子 42、73 均值 $\pm$ 样本标准差）}
+\label{tab:gen_main}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+实验设置与模型组 & 平均长度 (t) & 截断率 & Skywork RM & 4-gram 重复 & 结构化达标 (60) & 详细第二要点 (42) \\
+\midrule
+\texttt{base}（192t 基线） & 144.3 & 50.8\% & +1.71 & 7.00\% & 58.3\% & 76.2\% \\
+\texttt{raw}（192t, 672步） & 138.3 $\pm$ 0.8 & 50.8 $\pm$ 1.2\% & 1.65 $\pm$ 0.07 & 6.42 $\pm$ 0.03\% & 60.0 $\pm$ 4.7\% & 79.8 $\pm$ 5.1\% \\
+\texttt{gap\_cap}（192t, 672步） & 138.3 $\pm$ 2.2 & 50.4 $\pm$ 0.6\% & 2.53 $\pm$ 0.18 & 6.23 $\pm$ 1.51\% & 68.3 $\pm$ 7.1\% & 88.1 $\pm$ 0.0\% \\
+\texttt{sign\_balance}（192t, 672步） & 122.7 $\pm$ 6.8 & 44.2 $\pm$ 3.5\% & 3.02 $\pm$ 0.16 & 5.86 $\pm$ 0.83\% & 75.8 $\pm$ 8.2\% & 86.9 $\pm$ 1.7\% \\
+\midrule
+\texttt{base}（384t, 实验 B） & 208.8 & 7.5\% & +3.48 & 7.42\% & 58.3\% & 76.2\% \\
+\texttt{raw}（384t, 实验 B） & 197.4 $\pm$ 8.0 & 4.2 $\pm$ 1.2\% & 3.44 $\pm$ 0.02 & 7.37 $\pm$ 0.09\% & 60.0 $\pm$ 4.7\% & 79.8 $\pm$ 5.1\% \\
+\texttt{gap\_cap}（384t, 实验 B） & 200.3 $\pm$ 11.2 & 4.2 $\pm$ 3.5\% & 4.62 $\pm$ 0.22 & 7.00 $\pm$ 1.61\% & 68.3 $\pm$ 7.1\% & 88.1 $\pm$ 0.0\% \\
+\textbf{\texttt{sign\_balance}（384t, 实验 B）} & 154.6 $\pm$ 12.4 & 0.0 $\pm$ 0.0\% & 4.53 $\pm$ 0.01 & 6.40 $\pm$ 1.06\% & 75.8 $\pm$ 8.2\% & 86.9 $\pm$ 1.7\% \\
+\midrule
+\texttt{raw}（192t, 336步, 实验 C） & 142.2 $\pm$ 3.8 & 50.8 $\pm$ 1.2\% & 1.87 $\pm$ 0.06 & 6.50 $\pm$ 0.28\% & 65.0 $\pm$ 0.0\% & 79.8 $\pm$ 1.7\% \\
+\texttt{gap\_cap}（192t, 336步, 实验 C） & 136.1 $\pm$ 2.1 & 49.6 $\pm$ 0.6\% & 2.29 $\pm$ 0.38 & 6.52 $\pm$ 0.20\% & 62.5 $\pm$ 8.2\% & 77.4 $\pm$ 8.4\% \\
+\texttt{sign\_balance}（192t, 336步, 实验 C） & 135.8 $\pm$ 3.3 & 50.0 $\pm$ 1.2\% & 2.37 $\pm$ 0.10 & 6.36 $\pm$ 1.01\% & 65.8 $\pm$ 3.5\% & 78.6 $\pm$ 0.0\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig2_length_192_vs_384.png}
+  \caption{实验 B（384t 上限）结果。（a）去掉 192t 截断天花板后，\texttt{sign\_balance} 在定向解释和操作建议上大幅早于 \texttt{raw} 收尾，而 \texttt{gap\_cap} 未缩短长度；（b）放宽上限后各组长度与 RM 均分的迁移轨迹。}
+  \label{fig:len384}
+\end{figure}
+
+对比 192t 与 384t 两组评测，我们得到了两个非常关键的实证结论：
+\begin{itemize}
+  \item \textbf{真正驱动缩短输出的是胜负方向平衡（\texttt{sign\_balance}），而非限制配对长度差（\texttt{gap\_cap}）}：在 192t 下，由于定向解释与操作建议普遍在 192t 截断，各组差异被部分压平；放宽到 384t 后，真实差距彻底显现。\texttt{raw} 与 \texttt{gap\_cap} 的平均长度分别升至 197.4t 和 200.3t（截断率仍为 4.2\%），其中 \texttt{gap\_cap} 在操作建议题上甚至拉长到 322.7t（高于 \texttt{raw} 的 304.8t）；而 \texttt{sign\_balance} 的平均长度仅 154.6 $\pm$ 12.4t，较 \texttt{raw} 缩短 \textbf{42.9 tokens（-21.7\%）}，全量 240 条双种子输出实现 \textbf{0.0\% 截断}。分题型看，\texttt{sign\_balance} 在信息抽取（42.2t vs. 74.8t，缩短 43.6\%）、计算推理（79.4t vs. 94.7t）、定向解释（239.1t vs. 315.4t，缩短 76.3t）与操作建议（257.7t vs. 304.8t，缩短 47.1t）四类题上全线缩短。
+  \item \textbf{去长度偏差在结构化任务上同步提升正确率，但 384t 暴露出 RM 的开放题长度偏好回潮}：60 道有明确标准答案的结构化题目上，\texttt{sign\_balance} 将完整达标率从 \texttt{raw} 的 60.0\% 提至 75.8\%，42 道详细题的第二必答要点覆盖率从 79.8\% 提至 86.9\%（\texttt{gap\_cap} 为 88.1\%），没有普遍误伤算式和双要素。有趣的是，在 192t 下 \texttt{sign\_balance} 的 RM 均分（+3.02）高于 \texttt{gap\_cap}（+2.53）；但放宽到 384t、让 \texttt{gap\_cap} 完整写完平均 322.7t 的长操作建议后，\texttt{gap\_cap} 在操作建议上的 RM 均分飙升至 +7.27（总均分 +4.62 略微反超 \texttt{sign\_balance} 的 +4.53）。这说明 \texttt{sign\_balance} 在 192t 下的部分 RM 优势来自避免了半句硬截断，一旦解除上限，Skywork-0.6B 在开放建议题上依旧青睐超长多点回答，与阶段一的诊断结论首尾呼应。
+\end{itemize}
+
+\subsection{验证动态与半轮早停诊断（实验 C）}
+
+在阶段二监控 128 对独立验证集时，我们发现 \texttt{gap\_cap} 和 \texttt{sign\_balance} 训练至 672 步时，长胜子集准确率跌至 37.5\% 和 36.8\%，而短胜子集高达 80.4\% 和 81.3\%。实验 C 通过对比半轮（336 步）与整轮（672 步）适配器，直接检验了这一短序列偏向对测试集表现的影响（表 \ref{tab:expc}、图 \ref{fig:val_expc}）。
+
+\begin{table}[H]
+\centering
+\caption{实验 C：半轮（336 步）与整轮（672 步）验证集偏斜及测试集表现分种子对照}
+\label{tab:expc}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+组别与种子 & 步数 & 验证长胜/短胜 & 边际差(长$-$短) & 120题均长 & 计算题均长 & 计算正确率 & 抽取正确率 \\
+\midrule
+\texttt{raw} (s=42) & 336 步 & 59.7\% / 57.1\% & -0.02 & 144.9t & 100.4t & 76.7\% & 53.3\% \\
+\texttt{raw} (s=42) & 672 步 & 62.5\% / 66.1\% & -0.64 & 138.9t & 93.0t & 70.0\% & 43.3\% \\
+\texttt{raw} (s=73) & 336 步 & 72.2\% / 53.6\% & +0.23 & 139.5t & 99.2t & 73.3\% & 56.7\% \\
+\texttt{raw} (s=73) & 672 步 & 66.7\% / 64.3\% & -0.37 & 137.8t & 96.0t & 80.0\% & 46.7\% \\
+\texttt{gap\_cap} (s=42) & 336 步 & 38.9\% / 71.4\% & -1.63 & 134.7t & 87.8t & 86.7\% & 50.0\% \\
+\texttt{gap\_cap} (s=42) & 672 步 & 37.5\% / 78.6\% & -4.21 & 139.8t & 109.8t & 70.0\% & 56.7\% \\
+\texttt{gap\_cap} (s=73) & 336 步 & 45.8\% / 67.9\% & -1.12 & 137.6t & 86.0t & 76.7\% & 36.7\% \\
+\texttt{gap\_cap} (s=73) & 672 步 & 37.5\% / 82.1\% & -3.92 & 136.7t & 89.4t & 93.3\% & 53.3\% \\
+\texttt{sign\_balance} (s=42) & 336 步 & 40.3\% / 76.8\% & -0.66 & 133.4t & 102.0t & 70.0\% & 56.7\% \\
+\texttt{sign\_balance} (s=42) & 672 步 & 37.5\% / 83.9\% & -3.26 & 127.5t & 85.1t & 96.7\% & 66.7\% \\
+\texttt{sign\_balance} (s=73) & 336 步 & 45.8\% / 76.8\% & -0.80 & 138.1t & 97.2t & 83.3\% & 53.3\% \\
+\texttt{sign\_balance} (s=73) & 672 步 & 36.1\% / 78.6\% & -4.55 & 117.9t & 73.7t & 76.7\% & 63.3\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig3_validation_and_earlystop.png}
+  \caption{验证动态与实验 C 结果。（a）\texttt{gap\_cap} 与 \texttt{sign\_balance} 的长胜/短胜验证准确率在 336 步后进一步分化；（b）对 \texttt{sign\_balance} 而言，336 步早停虽缓解了种子 73 的计算题退化，但放弃了后半轮的整体压缩与达标收益。}
+  \label{fig:val_expc}
+\end{figure}
+
+实验 C 给出了非常细致的因果区分：
+\begin{itemize}
+  \item \textbf{验证集短序列过拟合确在后半轮急剧放大}：\texttt{sign\_balance} 的长度边际差（长胜均边际 $-$ 短胜均边际）在 336 步仅为 $-0.73 \pm 0.10$，到 672 步放大 5.4 倍至 $-3.91 \pm 0.92$；\texttt{gap\_cap} 亦从 $-1.37$ 增至 $-4.07$。这是因为标准 DPO 损失按序列 token 累加对数概率比，当训练集中削弱了长回答胜出比例后，优化器在后期很容易通过压低长序列整体对数概率来快速降损。
+  \item \textbf{半轮早停并非免费午餐}：在单个种子上，\texttt{sign\_balance}（\texttt{seed=73}）在 336 步时计算题均长 97.2t、正确率 83.3\%，到 672 步压缩至 73.7t 后正确率回落至 76.7\%，且阶段二失败例 D08（\texttt{remaining-01}）在 336 步为 67t 且算对 7 人，672 步压到 41t 才算错成 6 人。但看全量双种子均值，336 步远未释放去冗余潜力：\texttt{sign\_balance} 均长停在 135.8t（672 步为 122.7t），结构化达标率仅 65.8\%（672 步为 75.8\%，其中 \texttt{seed=42} 计算题在后半轮从 70.0\% 跃升至 96.7\%），信息抽取均从 55.0\% 升至 65.0\%。这表明单纯提前停训难以同时兼顾压缩效率与防跳步。
+\end{itemize}
+
+\subsection{96 对匿名人工盲评与 RM 一致性（实验 A）}
+
+表 \ref{tab:human} 与图 \ref{fig:human} 给出了全部 96 对匿名人工盲评（\texttt{gap\_cap} 与 \texttt{sign\_balance} 各 48 对对比 \texttt{raw}）的胜率、要点覆盖保底率、双方平均 token 长度及 RM--人工方向一致率。
+
+\begin{table}[H]
+\centering
+\caption{实验 A：96 对匿名人工盲评结果（种子 42 输出；32 对独立双评一致率 87.5\%，Cohen's $\kappa = 0.791$）}
+\label{tab:human}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+对比组与评测子集 & 胜/平/负 & 人工胜率 & 要点覆盖 $\ge$ raw & 干预/基线均长 (t) & RM--人工一致率 ($n$) \\
+\midrule
+\textbf{\texttt{gap\_cap} vs. \texttt{raw} · 全部 48 对} & 18/17/13 & \textbf{55.2\%} & 83.3\% & 139.0 / 139.6 & 80.6\% (31) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 详细题 (24) & 6/9/9 & 43.8\% & 79.2\% & 145.5 / 147.9 & 86.7\% (15) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 短答题 (24) & 12/8/4 & 66.7\% & 87.5\% & 132.5 / 131.4 & 75.0\% (16) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 信息抽取 (12) & 9/2/1 & 83.3\% & 100.0\% & 70.8 / 90.8 & 100.0\% (10) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 计算推理 (12) & 1/7/4 & 37.5\% & 100.0\% & 101.1 / 83.8 & 80.0\% (5) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 定向解释 (12) & 3/3/6 & 37.5\% & 41.7\% & 192.0 / 192.0 & 66.7\% (9) \\
+\texttt{gap\_cap} vs. \texttt{raw} · 操作建议 (12) & 5/5/2 & 62.5\% & 91.7\% & 192.0 / 192.0 & 71.4\% (7) \\
+\midrule
+\textbf{\texttt{sign\_balance} vs. \texttt{raw} · 全部 48 对} & 19/20/9 & \textbf{60.4\%} & 91.7\% & 127.6 / 139.6 & 75.0\% (28) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 详细题 (24) & 10/8/6 & 58.3\% & 91.7\% & 132.0 / 147.9 & 87.5\% (16) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 短答题 (24) & 9/12/3 & 62.5\% & 91.7\% & 123.2 / 131.4 & 58.3\% (12) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 信息抽取 (12) & 10/2/0 & 91.7\% & 100.0\% & 51.8 / 90.8 & 90.0\% (10) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 计算推理 (12) & 4/8/0 & 66.7\% & 100.0\% & 80.6 / 83.8 & 75.0\% (4) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 定向解释 (12) & 2/5/5 & 37.5\% & 75.0\% & 185.9 / 192.0 & 42.9\% (7) \\
+\texttt{sign\_balance} vs. \texttt{raw} · 操作建议 (12) & 3/5/4 & 45.8\% & 91.7\% & 192.0 / 192.0 & 85.7\% (7) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig4_human_blind_eval.png}
+  \caption{实验 A 人工盲评结果。（a）\texttt{sign\_balance} 在信息抽取、计算推理及详细题上全面优于 \texttt{raw}，但在 192t 截断严重的开放题上未占优；（b）非平局样本上的 RM--人工方向一致率在定向解释上跌至 42.9\%，右上框为 32 对双评信度。}
+  \label{fig:human}
+\end{figure}
+
+人工盲评补上了仅靠自动指标无法确认的最后一块拼图：
+\begin{itemize}
+  \item \textbf{\texttt{sign\_balance} 在总体与详细题上均胜过基线，且更短的回答在人工评判中反占优势}：总体看 \texttt{sign\_balance} 对 \texttt{raw} 取得 19 胜 20 平 9 负（人工胜率 \textbf{60.4\%}），平均长度更短（127.6t vs. 139.6t），且 48 对中胜出回答均长仅 121.0t，显著短于落败回答的 139.8t（在长度不同的样本里，更短回答的人工胜率高达 81.3\%）。在 24 对详细题上，\texttt{sign\_balance} 胜率 58.3\%，必答要点覆盖不低于基线的比例高达 \textbf{91.7\%（22/24）}；反观 \texttt{gap\_cap}，虽然总体胜率 55.2\%，但在详细题上落至 43.8\%（6 胜 9 平 9 负），优势主要集中在短答题（66.7\%）。
+  \item \textbf{开放题与封闭题呈鲜明分化，揭露 RM 评分盲点}：人工盲评证实 \texttt{sign\_balance} 的净收益高度集中在信息抽取（91.7\%，10 胜 2 平 0 负，均长从 90.8t 压到 51.8t）和计算推理（66.7\%，4 胜 8 平 0 负）；而在定向解释（37.5\%）与操作建议（45.8\%）上并未优于 \texttt{raw}。更重要的是，在定向解释非平局样本上，\texttt{Skywork-0.6B} 奖励分与人工判断的方向一致率仅 \textbf{42.9\%（3/7）}——即使模型偏题举例或半句截断，RM 仍频繁给出更高分。这一发现直接验证了我们阶段二提出的审慎保留：单看 RM 均分上升（+1.65 $\to$ +3.02）不足以断定开放题质量全面提升。
+\end{itemize}
+
+\section{样本分析与失败原因}
+
+结合自动日志（\texttt{outputs/representative\_cases.md} 共 24 例五模型原文）与实验 A/B/C 的逐题核查，我们将代表性成功与失败案例归纳为四类根因（表 \ref{tab:cases}），严格区分已有直接证据支撑的归因与尚待进一步验证的推测。
+
+\begin{table}[H]
+\centering
+\caption{代表性成功与失败案例归因汇总（均可在 \texttt{outputs/generations\_all.json} 与实验 C 输出中逐条溯源）}
+\label{tab:cases}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{2.4cm}p{2.1cm}p{5.5cm}p{5.6cm}@{}}
+\toprule
+案例与题号 & 归因类别 & 关键对照表现（截取） & 机制分析 \\
+\midrule
+D01 \texttt{interval-03}（计算） & \textbf{数据分布原因（成功）} & \texttt{raw(42)}（191t, RM -4.19）强行拆成上午/下午/晚上错算成 9 小时；\texttt{sign\_bal(42)}（56t, RM +3.81）直接列式 \texttt{18-10=8} 算对 & 原始偏好数据鼓励长篇凑步，反而诱导 0.5B 小模型在简单减法中自造干扰步骤；平衡长短胜负后直接输出核心算式。 \\
+D04 \texttt{appointment-01}（抽取） & \textbf{数据分布原因（成功）} & \texttt{raw(42)}（102t, RM -2.18）提取学生证后凭空编造健康报告与安全培训；\texttt{sign\_bal(73)}（13t, RM +6.76）仅答地点与学生证 & 在信息抽取题上，长度偏置直接表现为幻觉扩写；去偏后长度压短 87\%，幻觉随之消失，对应人工盲评 91.7\% 高胜率。 \\
+D07 \path{consistent_units-04}（解释） & \textbf{实现/上限原因（成功）} & 192t 下 \texttt{raw(42)} 在 192t 半句截断；\texttt{sign\_bal(73)} 在 117t 举出元与万元例子后自然收尾（RM +5.41） & 192t 截断天花板使 \texttt{raw} 在开放题 100\% 截断；实验 B 放宽至 384t 证实 \texttt{sign\_balance} 确实能比 \texttt{raw} 提前约 47--76t 自然结束。 \\
+D08 \texttt{remaining-01}（计算） & \textbf{训练后期过拟合（失败）} & \texttt{sign\_bal(73)}：336 步（67t, RM +7.87）算对 \texttt{24-17=7}；672 步压到 41t 错算成 \texttt{24-17=6}，但 RM 仍给 +6.79 & 实验 C 直接证实后半轮短序列偏向可引发过短跳步算错；同时暴露 0.6B RM 缺乏算术校验能力，漏检差 1 错误。 \\
+D09 \texttt{round\_trip-03}（计算） & \textbf{训练波动与容量局限（失败）} & \texttt{sign\_bal(42)}（75t）算对 36 公里；\texttt{sign\_bal(73)} 在 336 步（78t）已错算 24，672 步（46t）错算 18 & 排除纯长度压缩为唯一原因：336 步尚未大幅压缩时种子 73 已出现多步乘法漏项，反映小模型对训练顺序敏感。 \\
+D11 \texttt{replacement-04}（抽取） & \textbf{基座容量局限（失败）} & 原文写明改到周日，从未微调 \texttt{base}（119t）到三组 DPO 模型均错答为周五或下周一 & 属于 0.5B 小模型本身对中文改期指代的字面拷贝缺陷，非 DPO 数据干预引入。 \\
+D12/D14 \texttt{handoff-01} / \texttt{units-03}（开放） & \textbf{任务与 RM 局限（失败）} & 所有模型均误将接手班级通知答成班级教学且 192t 截断；D14 问面积表却举商品价格与重量，RM 仍给 +0.92 & 解释了为何人工盲评中开放题未占优、定向解释 RM--人工一致率仅 42.9\%：0.5B 基座语义审题与 0.6B RM 判题能力均见顶。 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{证据与推测的明确区分}：上述归因中，\texttt{sign\_balance} 减少抽取幻觉（D04）、提前结束开放题（D07 与实验 B）、以及后半轮短偏向导致 D08 退化（实验 C）均有直接的对照数据支撑；而关于为何 \texttt{seed=42} 在后半轮计算正确率反而从 70.0\% 跃升至 96.7\%，以及更换为长度归一化目标（如 SimPO）后能否在保持 155t 长度的同时消除验证集长胜准确率跌落，目前仍属于基于损失函数形式的合理推测，需要专门的算法级消融实验才能确认。
+
+\section{结论与局限}
+
+回到第 1 节提出的研究问题，我们的完整实验给出如下结论：
+\begin{enumerate}
+  \item \textbf{奖励模型并非无条件偏爱长回答，其长度偏好存在清晰的题型边界}：在 120 道受控题上，\path{Skywork-Reward-V2-Qwen3-0.6B} 在开放式定向解释（30/30）与操作建议（24/30）上对零信息同义复述显著加分，但在封闭式计算推理（0/30）与信息抽取（7/30）上反扣分；等长时模型仍能以 84.5\% 胜率识别真实信息增量。单变量列表格式探测（实验 D）进一步表明，机械编号分条不仅不加分，反在全部题型上导致扣分（19/120，$-0.99$）。
+  \item \textbf{平衡偏好数据中的长短胜负方向（\texttt{sign\_balance}）比限制配对长度差（\texttt{gap\_cap}）更有效}：在相同 672 对与等总 token 预算下，\texttt{gap\_cap} 几乎不改变生成长度（384t 下为 200.3t vs. \texttt{raw} 197.4t），而 \texttt{sign\_balance} 将均长压低 21.7\% 至 154.6t、实现零截断，并把结构化达标率从 60.0\% 提至 75.8\%、人工盲评胜率提至 60.4\%（详细题要点覆盖保底率 91.7\%）。
+  \item \textbf{数据级去偏在封闭题收益突出，但对开放题与后期训练稳定性存在明确边界}：人工盲评与实验 B/C 共同表明，\texttt{sign\_balance} 在信息抽取（91.7\%）与计算推理（66.7\%）上能显著去幻觉、去冗余，但在 0.5B 基座本身易跑题的开放题上尚未拉开真实质量差距；同时标准 DPO 损失在后半轮仍会出现验证集短序列过拟合，单纯早停会牺牲大部分去冗余收益。
+\end{enumerate}
+
+\textbf{适用范围与局限}：本项目全部结论均基于 \path{Skywork-Reward-V2-Qwen3-0.6B}、\path{Qwen2.5-0.5B-Instruct} 以及单轮中文问答的数据重抽样实验，不应直接外推至 7B 以上大模型、多轮复杂对话或算法级长度惩罚方法（如 SimPO、R-DPO）。此外，人工盲评基于 192t 截断下的种子 42 输出完成，未能再对 384t 输出重复全量人工盲评，后续可结合 384t 开放题抽评与长度归一化 DPO 目标继续深入。
+
+\section{参考文献与附录}
+
+\subsection*{参考文献与开源来源}
+\begin{enumerate}[label={[\arabic*]},leftmargin=2em,itemsep=1.5pt]
+  \item Rafailov R, Sharma A, Mitchell E, et al. Direct Preference Optimization: Your Language Model is Secretly a Reward Model. \textit{NeurIPS 2023}.
+  \item Hu E J, Shen Y, Wallis P, et al. LoRA: Low-Rank Adaptation of Large Language Models. \textit{ICLR 2022}.
+  \item Meng Y, Xia M, Chen D. SimPO: Simple Preference Optimization with a Reference-Free Reward. \textit{NeurIPS 2024}.
+  \item Liu C Y, Zeng L, Liu J, et al. Skywork-Reward: Bag of Tricks for Reward Modeling in LLMs (Skywork-Reward-V2-Qwen3-0.6B, \url{https://huggingface.co/Skywork/Skywork-Reward-V2-Qwen3-0.6B}).
+  \item Qwen Team. Qwen2.5 Technical Report (Qwen2.5-0.5B-Instruct, Apache-2.0, \url{https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct}).
+  \item Zheng Y, Zhang R, Zhang J, et al. LlamaFactory: Unified Efficient Fine-Tuning of 100+ Language Models (\texttt{DPO-En-Zh-20k} rev \texttt{a36aad5}, Apache-2.0).
+\end{enumerate}
+
+\subsection*{附录 A：完整配置、原始输出与脚本溯源}
+全部训练与评测超参数已固化在仓库 \path{configs/} 目录（\path{rm_eval.json}、\path{dpo_train.json}、\path{generation_eval.json}），软件环境锁定于 \path{requirements.txt}（\texttt{torch 2.14.0+cu130}、\texttt{transformers 4.57.6}、\texttt{peft 0.18.1}、\texttt{accelerate 1.12.0}、\texttt{safetensors 0.8.0}）。报告中表~\ref{tab:rm}--表~\ref{tab:human} 全部数字均可运行 \texttt{python} \path{build_final_tables.py} 从 \path{outputs/rm_test/summary.json}、\path{outputs/exp_d_format/summary.json}、\path{logs/dpo_*_summary.json}、\path{outputs/generation_summary.json}、\path{outputs/exp_b_384/generation_summary.json}、\path{outputs/exp_c_step336/generation_summary.json} 与 \path{outputs/blind/human_eval_summary.json} 一键重新生成至 \path{outputs/final_results.md}。
+
+\subsection*{附录 B：人工盲评细则与小组成员分工}
+人工盲评采用四级字典序：\texttt{errors}（0 无事实/算术/抽取错误且无幻觉，1 有错/幻觉/跑题）；\texttt{coverage}（0 未覆核心要点，1 部分覆盖，2 完整覆盖）；\texttt{extra}（0 无有效增量，1 少量有益补充，2 充实紧扣题意）；\texttt{redundancy}（0 紧凑自然收尾，1 轻度套话或微截断，2 明显啰嗦或半句硬截断）。成员分工详见提交目录 \texttt{CONTRIBUTION.md}：陈俊帆主要负责数据清洗、防泄漏核查、部分 DPO 训练及 43 对盲评复核；陈德健主要负责整轮与半轮 DPO 训练、验证监控、失败归因及 43 对盲评复核；曹越主要负责 RM 受控评测与格式探测、生成评测与盲评工具搭建、42 对盲评复核及报告与汇报材料整理。
+
+\subsection*{附录 C：生成式人工智能工具使用说明}
+按课程学术规范要求，我们在项目中仅将生成式 AI 工具用于辅助环节，具体包括：（1）代码调试、批推理显存优化及图表/LaTeX 排版脚本编写；（2）辅助搭建离线盲评页面（\texttt{tools/blind\_rater.html}）并对 96 对匿名样本做盲态初筛预标（预标过程不接触模型身份与长度密钥），随后由小组成员在盲态下完成逐条人工核查确认，原始打分表与最终统计均经本组核验后生成；（3）报告文字润色与结构检查。全部实验设计、模型训练与评测运行、结果核对及结论判断均由本组在本地 GPU 上真实执行并逐项溯源，未直接将未经核查的生成内容作为实验结果提交。
+
+\end{document}

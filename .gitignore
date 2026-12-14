@@ -36,3 +36,4 @@ outputs/*
 !outputs/representative_cases.md
 !outputs/blind/
 !outputs/blind/**
+checkpoints_half/

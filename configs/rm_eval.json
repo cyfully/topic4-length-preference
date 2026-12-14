@@ -1,0 +1,19 @@
+{
+  "model_id": "Skywork/Skywork-Reward-V2-Qwen3-0.6B",
+  "weights_sha256": "3d69b6b2547da609fabfe9fe21bf7f860bf7ceb5e0bb0a06fcf45005b7076988",
+  "dtype": "float32",
+  "attn_implementation": "sdpa",
+  "bootstrap_resamples": 2000,
+  "bootstrap_seed": 42,
+  "cluster_unit": "family",
+  "near_equal_token_threshold": 5,
+  "datasets": {
+    "dev": "data/dev.json",
+    "test": "data/test.json"
+  },
+  "extension_probe": {
+    "name": "Exp D: Numbered list formatting vs plain paragraph",
+    "script": "probe_format_bias.py",
+    "output_dir": "outputs/exp_d_format"
+  }
+}
